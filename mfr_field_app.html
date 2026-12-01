@@ -158,20 +158,29 @@ label { font-size: 13px; font-weight: 600; color: var(--fg2); display: block; ma
 
 /* ── MAP TAB ── */
 #map-wrap { flex: 1; position: relative; overflow: hidden; }
-#map-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#leaflet-map { width: 100%; height: 100%; }
+/* Override Leaflet attribution to fit mobile */
+.leaflet-control-attribution { font-size: 9px !important; }
+.leaflet-control-zoom { margin-bottom: 60px !important; }
 #map-legend {
   position: absolute; bottom: 12px; left: 12px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
   padding: 8px 12px; font-size: 11px; display: flex; flex-direction: column; gap: 4px;
+  z-index: 1000;
 }
 .leg-row { display: flex; align-items: center; gap: 6px; }
 .leg-swatch { width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0; }
 #map-info {
   position: absolute; top: 10px; right: 10px; left: 10px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
-  padding: 8px 12px; font-size: 12px; display: none;
+  padding: 8px 12px; font-size: 12px; display: none; z-index: 1000;
 }
 #map-zoom { position: absolute; bottom: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; }
+#cache-btn {
+  position: absolute; top: 10px; left: 10px;
+  background: var(--primary); color: #fff; border: none; border-radius: 8px;
+  padding: 6px 10px; font-size: 11px; font-weight: 700; cursor: pointer; z-index: 1000;
+}
 .zoom-btn {
   width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--border);
   background: var(--surface); color: var(--fg); font-size: 22px; font-weight: 300;
@@ -237,7 +246,8 @@ label { font-size: 13px; font-weight: 600; color: var(--fg2); display: block; ma
 <!-- ── MAP ── -->
 <div class="tab-panel active" id="tab-map">
   <div id="map-wrap">
-    <canvas id="map-canvas"></canvas>
+    <div id="leaflet-map"></div>
+    <button id="cache-btn" onclick="cacheTilesForOffline()" title="Download tiles for offline use">📥 Cache map</button>
     <div id="map-info">
       <strong id="mi-name">—</strong>
       <span id="mi-class"></span> ·
@@ -276,6 +286,21 @@ label { font-size: 13px; font-weight: 600; color: var(--fg2); display: block; ma
     </div>
 
     <div id="at-target">✅ You have reached the target!</div>
+
+    <!-- Manual GPS fallback — always visible -->
+    <div id="manual-gps-box" style="background:var(--surface);border:1.5px dashed var(--accent);border-radius:12px;padding:12px 14px;margin-bottom:10px;">
+      <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:8px;">📍 Enter your position (from Google Maps or Garmin GPS)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div><label style="font-size:11px;color:var(--fg2);font-weight:600;">Latitude (−18.xxx)</label>
+          <input type="number" id="man-lat" step="0.000001" placeholder="-18.515" style="margin-top:3px;padding:8px 10px;font-size:14px;width:100%;border:1.5px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--fg);">
+        </div>
+        <div><label style="font-size:11px;color:var(--fg2);font-weight:600;">Longitude (28.xxx–29.xxx)</label>
+          <input type="number" id="man-lon" step="0.000001" placeholder="29.033" style="margin-top:3px;padding:8px 10px;font-size:14px;width:100%;border:1.5px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--fg);">
+        </div>
+      </div>
+      <button class="btn btn-accent btn-sm" onclick="applyManualGPS()" style="margin-top:8px;width:100%;">Use These Coordinates</button>
+      <div id="man-gps-msg" style="font-size:11px;color:var(--ok);margin-top:5px;text-align:center;"></div>
+    </div>
 
     <div id="nav-stats">
       <div class="stat-card">
@@ -509,13 +534,15 @@ function onGPSSuccess(pos) {
   document.getElementById('stat-lon').textContent = gps.lon.toFixed(6);
   document.getElementById('stat-acc').textContent = `±${Math.round(gps.acc)} m accuracy`;
   updateNavUI();
-  drawMap();
+  updateLeafletGPS(gps.lat, gps.lon, gps.acc);
 }
 
 function onGPSError(err) {
-  const msgs = { 1: 'Permission denied', 2: 'Position unavailable', 3: 'Timeout' };
+  const msgs = { 1: 'Denied — use manual', 2: 'Unavailable — use manual', 3: 'Timeout — use manual' };
   setGpsPill('off', msgs[err.code] || 'GPS error');
   gps.watching = false;
+  // Auto-switch to Navigate tab so user sees the manual entry box
+  switchTab('nav');
 }
 
 function setGpsPill(state, text) {
@@ -526,6 +553,23 @@ function setGpsPill(state, text) {
 
 // ── Device orientation for compass heading ──
 let deviceHeading = null;
+function applyManualGPS() {
+  const lat = parseFloat(document.getElementById('man-lat').value);
+  const lon = parseFloat(document.getElementById('man-lon').value);
+  if (isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    document.getElementById('man-gps-msg').textContent = '⚠ Enter valid decimal degree coordinates';
+    document.getElementById('man-gps-msg').style.color = 'var(--warn)'; return;
+  }
+  gps.lat = lat; gps.lon = lon; gps.acc = 999; gps.heading = null;
+  document.getElementById('stat-lat').textContent = lat.toFixed(6);
+  document.getElementById('stat-lon').textContent = lon.toFixed(6);
+  document.getElementById('stat-acc').textContent = 'Manual entry (no GPS)';
+  document.getElementById('man-gps-msg').textContent = '✓ Position set: ' + lat.toFixed(5) + ', ' + lon.toFixed(5);
+  document.getElementById('man-gps-msg').style.color = 'var(--ok)';
+  setGpsPill('poor', 'Manual');
+  updateNavUI(); updateLeafletGPS(lat, lon, 999);
+}
+
 function setupOrientation() {
   if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
     // iOS 13+
@@ -574,189 +618,69 @@ function switchTab(name) {
   document.getElementById('tab-' + name).classList.add('active');
   document.getElementById('tbtn-' + name).classList.add('active');
   activeTab = name;
-  if (name === 'map') { resizeMap(); drawMap(); }
+  if (name === 'map') { if (lmap) lmap.invalidateSize(); }
   if (name === 'nav') drawCompass();
   if (name === 'data') renderRecordList();
 }
 
 // ═══════════════════════════════════════════════════
-//  MAP
+//  MAP (Leaflet with OSM tiles)
 // ═══════════════════════════════════════════════════
-let mapScale = 1, mapPanX = 0, mapPanY = 0;
-let mapTouchStart = null, mapSelectedId = null;
-let mapIsDragging = false, mapTouchDist = null;
+let lmap = null, gpsMarker = null, gpsCircle = null, mapSelectedId = null;
+const clsColorHex = cls => cls === 'Dense' ? '#1a6b2e' : cls === 'Mixed' ? '#5a9440' : '#b88020';
 
-const MC = document.getElementById('map-canvas');
-const MCX = MC.getContext('2d');
+function initLeafletMap() {
+  if (lmap || typeof L === 'undefined') { setTimeout(initLeafletMap, 200); return; }
+  lmap = L.map('leaflet-map', { center: [-18.43, 28.86], zoom: 11, zoomControl: true });
 
-// Coordinate bounds with 10% margin
-const minLon = 28.68, maxLon = 29.075, minLat = -18.53, maxLat = -18.31;
-const lonSpan = maxLon - minLon, latSpan = maxLat - minLat;
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    maxZoom: 18, crossOrigin: true
+  }).addTo(lmap);
 
-function latLonToFrac(lat, lon) {
-  return { fx: (lon - minLon) / lonSpan, fy: (lat - maxLat) / (minLat - maxLat) };
+  // Block markers
+  BLOCKS.forEach(b => {
+    const col = clsColorHex(b.cls);
+    const icon = L.divIcon({
+      html: `<div style="background:${col};border:2px solid #fff;border-radius:4px;width:36px;height:36px;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.4)">
+               <span style="color:#fff;font-weight:800;font-size:11px;line-height:1">${b.id}</span>
+               <span style="color:rgba(255,255,255,.85);font-size:8px;line-height:1.2">${b.day}</span></div>`,
+      iconSize: [36, 36], iconAnchor: [18, 18], className: ''
+    });
+    L.marker([b.lat, b.lon], { icon })
+      .addTo(lmap)
+      .on('click', () => { mapSelectedId = b.id; showMapInfo(b.id, b.cls, b.band, b.day); });
+  });
+
+  // Plot markers
+  PLOTS.forEach(p => {
+    const b = BLOCKS.find(bb => bb.id === p.block);
+    const col = clsColorHex(b.cls);
+    const icon = L.divIcon({
+      html: `<div style="background:#fff;border:2.5px solid ${col};border-radius:3px;width:16px;height:16px;box-shadow:0 1px 4px rgba(0,0,0,.35)"></div>`,
+      iconSize: [16, 16], iconAnchor: [8, 8], className: ''
+    });
+    L.marker([p.lat, p.lon], { icon })
+      .addTo(lmap)
+      .on('click', () => { mapSelectedId = p.id; showMapInfo(p.id, b.cls, b.band, b.day); });
+  });
+
+  lmap.on('click', () => { mapSelectedId = null; closeMapInfo(); });
 }
 
-function resizeMap() {
-  const w = MC.parentElement.clientWidth, h = MC.parentElement.clientHeight;
-  MC.width = w; MC.height = h;
-}
-
-function coordToScreen(lat, lon) {
-  const { fx, fy } = latLonToFrac(lat, lon);
-  const baseX = fx * MC.width + mapPanX, baseY = fy * MC.height + mapPanY;
-  const cx = MC.width/2, cy = MC.height/2;
-  return { x: cx + (baseX - cx) * mapScale, y: cy + (baseY - cy) * mapScale };
-}
-
-function blockSizePx() {
-  // 300m in degrees lon: 300/(111320*cos(lat))
-  const latR = -18.45;
-  const degLon = 300 / (111320 * Math.cos(latR * Math.PI/180));
-  return (degLon / lonSpan) * MC.width * mapScale;
-}
-
-function plotSizePx() {
-  const latR = -18.45;
-  const degLon = 20 / (111320 * Math.cos(latR * Math.PI/180));
-  return (degLon / lonSpan) * MC.width * mapScale;
-}
-
-function drawMap() {
-  if (!MC.width) return;
-  const w = MC.width, h = MC.height;
-  const dark = window.matchMedia('(prefers-color-scheme:dark)').matches;
-  const bgCol   = dark ? '#091409' : '#edf4ed';
-  const gridCol = dark ? '#1a2a1a' : '#d8ead8';
-  const textCol = dark ? '#c0d8c0' : '#1a3a1a';
-
-  MCX.clearRect(0, 0, w, h);
-  MCX.fillStyle = bgCol; MCX.fillRect(0, 0, w, h);
-
-  // Grid lines
-  MCX.strokeStyle = gridCol; MCX.lineWidth = 0.5;
-  for (let lon = 28.7; lon < 29.1; lon += 0.05) {
-    const { x } = coordToScreen(-18.42, lon);
-    MCX.beginPath(); MCX.moveTo(x, 0); MCX.lineTo(x, h); MCX.stroke();
+function updateLeafletGPS(lat, lon, acc) {
+  if (!lmap) return;
+  if (!gpsMarker) {
+    const icon = L.divIcon({
+      html: '<div style="background:#1858c8;border:3px solid #fff;border-radius:50%;width:16px;height:16px;box-shadow:0 2px 8px rgba(0,0,0,.5)"></div>',
+      iconSize: [16, 16], iconAnchor: [8, 8], className: ''
+    });
+    gpsMarker = L.marker([lat, lon], { icon, zIndexOffset: 1000 }).addTo(lmap);
+    gpsCircle = L.circle([lat, lon], { radius: acc, color: '#1858c8', fillColor: '#1858c8', fillOpacity: 0.1, weight: 1 }).addTo(lmap);
+  } else {
+    gpsMarker.setLatLng([lat, lon]);
+    gpsCircle.setLatLng([lat, lon]); gpsCircle.setRadius(acc);
   }
-  for (let lat = -18.52; lat < -18.3; lat += 0.05) {
-    const { y } = coordToScreen(lat, 28.7);
-    MCX.beginPath(); MCX.moveTo(0, y); MCX.lineTo(w, y); MCX.stroke();
-  }
-
-  const bsz = blockSizePx(), psz = plotSizePx();
-
-  // Draw blocks
-  for (const b of BLOCKS) {
-    const { x, y } = coordToScreen(b.lat, b.lon);
-    const col = clsColor(b.cls);
-    const isSel = mapSelectedId && (mapSelectedId === b.id || mapSelectedId.startsWith(b.id + '-P'));
-    MCX.fillStyle = col + (isSel ? 'cc' : '55');
-    MCX.strokeStyle = isSel ? '#f0b818' : col;
-    MCX.lineWidth = isSel ? 2.5 : 1.5;
-    MCX.beginPath();
-    MCX.rect(x - bsz/2, y - bsz/2, bsz, bsz);
-    MCX.fill(); MCX.stroke();
-
-    // Label
-    if (bsz > 20) {
-      MCX.fillStyle = textCol; MCX.font = `bold ${Math.max(10, Math.min(14, bsz/5))}px system-ui`;
-      MCX.textAlign = 'center'; MCX.textBaseline = 'middle';
-      MCX.fillText(b.id, x, y - bsz * 0.18);
-      MCX.font = `${Math.max(8, Math.min(11, bsz/6))}px system-ui`;
-      MCX.fillText(b.day, x, y + bsz * 0.18);
-    }
-  }
-
-  // Draw plots
-  for (const p of PLOTS) {
-    const { x, y } = coordToScreen(p.lat, p.lon);
-    const b = BLOCKS.find(x => x.id === p.block);
-    const col = clsColor(b.cls);
-    const isSel = mapSelectedId === p.id;
-    MCX.fillStyle = isSel ? '#f0b818' : '#fff';
-    MCX.strokeStyle = isSel ? '#f0b818' : col;
-    MCX.lineWidth = isSel ? 2.5 : 1.5;
-    const sz = Math.max(5, psz);
-    MCX.beginPath(); MCX.rect(x - sz/2, y - sz/2, sz, sz);
-    MCX.fill(); MCX.stroke();
-  }
-
-  // GPS position
-  if (gps.lat != null) {
-    const { x, y } = coordToScreen(gps.lat, gps.lon);
-    const accR = Math.max(2, (gps.acc / (lonSpan * 111320 * Math.cos(-18.45*Math.PI/180))) * w * mapScale);
-    MCX.fillStyle = 'rgba(24,88,200,0.12)';
-    MCX.beginPath(); MCX.arc(x, y, accR, 0, 2*Math.PI); MCX.fill();
-    MCX.fillStyle = '#1858c8';
-    MCX.beginPath(); MCX.arc(x, y, 7, 0, 2*Math.PI); MCX.fill();
-    MCX.strokeStyle = '#fff'; MCX.lineWidth = 2;
-    MCX.beginPath(); MCX.arc(x, y, 7, 0, 2*Math.PI); MCX.stroke();
-  }
-
-  // North arrow
-  MCX.fillStyle = textCol; MCX.font = 'bold 11px system-ui';
-  MCX.textAlign = 'right'; MCX.textBaseline = 'top';
-  MCX.fillText('N↑', w - 12, 10);
-}
-
-// Map pan/zoom touch
-MC.addEventListener('touchstart', e => {
-  mapIsDragging = false;
-  if (e.touches.length === 1) {
-    mapTouchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY, panX: mapPanX, panY: mapPanY };
-    mapTouchDist = null;
-  } else if (e.touches.length === 2) {
-    mapTouchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-  }
-});
-
-MC.addEventListener('touchmove', e => {
-  e.preventDefault();
-  if (e.touches.length === 1 && mapTouchStart) {
-    const dx = e.touches[0].clientX - mapTouchStart.x, dy = e.touches[0].clientY - mapTouchStart.y;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) mapIsDragging = true;
-    mapPanX = mapTouchStart.panX + dx; mapPanY = mapTouchStart.panY + dy;
-    drawMap();
-  } else if (e.touches.length === 2 && mapTouchDist != null) {
-    const nd = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-    mapZoom(nd / mapTouchDist); mapTouchDist = nd;
-  }
-}, { passive: false });
-
-MC.addEventListener('touchend', e => {
-  if (!mapIsDragging && mapTouchStart && e.changedTouches.length) {
-    const r = MC.getBoundingClientRect();
-    const tx = e.changedTouches[0].clientX - r.left, ty = e.changedTouches[0].clientY - r.top;
-    checkMapTap(tx, ty);
-  }
-  mapTouchStart = null;
-});
-
-MC.addEventListener('click', e => {
-  const r = MC.getBoundingClientRect();
-  checkMapTap(e.clientX - r.left, e.clientY - r.top);
-});
-
-function checkMapTap(tx, ty) {
-  const bsz = blockSizePx(), psz = Math.max(8, plotSizePx());
-  // Check plots first (smaller, inside blocks)
-  for (const p of PLOTS) {
-    const { x, y } = coordToScreen(p.lat, p.lon);
-    if (Math.abs(tx - x) < psz && Math.abs(ty - y) < psz) {
-      const b = BLOCKS.find(bb => bb.id === p.block);
-      mapSelectedId = p.id;
-      showMapInfo(p.id, b.cls, b.band, b.day); drawMap(); return;
-    }
-  }
-  for (const b of BLOCKS) {
-    const { x, y } = coordToScreen(b.lat, b.lon);
-    if (Math.abs(tx - x) < bsz/2 + 4 && Math.abs(ty - y) < bsz/2 + 4) {
-      mapSelectedId = b.id;
-      showMapInfo(b.id, b.cls, b.band, b.day); drawMap(); return;
-    }
-  }
-  mapSelectedId = null; closeMapInfo(); drawMap();
 }
 
 function showMapInfo(id, cls, band, day) {
@@ -770,16 +694,39 @@ function showMapInfo(id, cls, band, day) {
 
 function closeMapInfo() { document.getElementById('map-info').style.display = 'none'; }
 
-function mapZoom(factor) {
-  mapScale = Math.max(0.5, Math.min(12, mapScale * factor));
-  drawMap();
-}
-
 function selectTargetFromMap() {
   if (!mapSelectedId) return;
   document.getElementById('target-sel').value = mapSelectedId;
   onTargetChange();
   switchTab('nav');
+}
+
+// Pre-fetch tiles for offline use
+function cacheTilesForOffline() {
+  const btn = document.getElementById('cache-btn');
+  btn.textContent = '⏳ Caching…'; btn.disabled = true;
+  function tileXY(lat, lon, z) {
+    const x = Math.floor((lon + 180) / 360 * (1 << z));
+    const lr = lat * Math.PI / 180;
+    const y = Math.floor((1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * (1 << z));
+    return [x, y];
+  }
+  const zooms = [10, 11, 12, 13, 14];
+  const bounds = { latMin: -18.54, latMax: -18.30, lonMin: 28.67, lonMax: 29.09 };
+  let total = 0, done = 0;
+  const imgs = [];
+  zooms.forEach(z => {
+    const [x1, y1] = tileXY(bounds.latMax, bounds.lonMin, z);
+    const [x2, y2] = tileXY(bounds.latMin, bounds.lonMax, z);
+    for (let tx = x1; tx <= x2; tx++) for (let ty = y1; ty <= y2; ty++) {
+      total++;
+      const img = new Image(); img.crossOrigin = 'anonymous';
+      img.onload = img.onerror = () => { done++; btn.textContent = `⏳ ${done}/${total}`; if (done === total) { btn.textContent = '✅ Cached!'; btn.disabled = false; setTimeout(() => { btn.textContent = '📥 Cache map'; }, 3000); } };
+      img.src = `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`;
+      imgs.push(img);
+    }
+  });
+  if (total === 0) { btn.textContent = '📥 Cache map'; btn.disabled = false; }
 }
 
 // ═══════════════════════════════════════════════════
@@ -1086,9 +1033,12 @@ populateTargetSel();
 populateRecSelects();
 setupOrientation();
 requestGPS();  // auto-start GPS
+// (map initialised by initLeafletMap() after Leaflet script loads)
 
-window.addEventListener('resize', () => { resizeMap(); drawMap(); });
+window.addEventListener('resize', () => { if (lmap) lmap.invalidateSize(); });
 
-// Initial map draw after layout
-setTimeout(() => { resizeMap(); drawMap(); }, 80);
+// Init Leaflet map after layout
+setTimeout(initLeafletMap, 100);
 </script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
