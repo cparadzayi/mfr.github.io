@@ -1,6 +1,6 @@
 // MFR Field App — Service Worker
 // Cache-first for app shell + Leaflet; cache-then-network for OSM tiles
-const CACHE = 'mfr-v2';
+const CACHE = 'mfr-v3';
 
 const SHELL = [
   './mfr_field_app.html',
