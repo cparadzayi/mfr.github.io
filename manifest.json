@@ -1,0 +1,18 @@
+{
+  "name": "MFR Field App",
+  "short_name": "MFR Field",
+  "description": "Mapfungautsi Forest Reserve 2026 field campaign — navigation and data recording",
+  "start_url": "./mfr_field_app.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0e3d1a",
+  "theme_color": "#0e3d1a",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' fill='%230e3d1a' rx='24'/%3E%3Ctext x='96' y='130' text-anchor='middle' font-size='100' font-family='system-ui'%3E🌿%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,6 +1,11 @@
 <!-- MFR Field App - Mapfungautsi Forest Reserve 2026 field campaign -->
 <title>MFR Field App</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#0e3d1a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MFR Field">
 <style>
 /* ── Design tokens: forest green + amber, high-contrast field palette ── */
 :root {
@@ -1034,6 +1039,13 @@ populateRecSelects();
 setupOrientation();
 requestGPS();  // auto-start GPS
 // (map initialised by initLeafletMap() after Leaflet script loads)
+
+// ── PWA: register Service Worker for offline use ──
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js', { scope: './' })
+    .then(reg => console.log('SW registered, scope:', reg.scope))
+    .catch(err => console.warn('SW registration failed:', err));
+}
 
 window.addEventListener('resize', () => { if (lmap) lmap.invalidateSize(); });
 
