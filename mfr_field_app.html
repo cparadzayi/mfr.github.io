@@ -284,6 +284,17 @@ label { font-size: 13px; font-weight: 600; color: var(--fg2); display: block; ma
       <select id="target-sel" onchange="onTargetChange()">
         <option value="">— choose a block or plot —</option>
       </select>
+      <p class="section-label" style="margin-top:12px">Or navigate to a captured waypoint</p>
+      <select id="wp-sel" onchange="onWaypointChange()" style="margin-top:0">
+        <option value="">— saved GPS records —</option>
+      </select>
+    </div>
+
+    <!-- Live distance banner -->
+    <div id="dist-banner" style="display:none;margin:10px 0 4px;background:var(--primary);color:#fff;border-radius:12px;padding:12px 16px;text-align:center;">
+      <div style="font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;opacity:.8;margin-bottom:2px">Distance to target</div>
+      <div id="dist-big" style="font-size:48px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums">—</div>
+      <div id="dist-unit" style="font-size:16px;font-weight:600;opacity:.85;margin-top:2px">m</div>
     </div>
 
     <div id="compass-wrap">
@@ -391,7 +402,8 @@ label { font-size: 13px; font-weight: 600; color: var(--fg2); display: block; ma
         <div class="spc-row"><label>Other spp. (count)</label><input type="number" id="sp8" min="0" placeholder="count"></div>
       </div>
       <label>Other species notes</label>
-      <textarea id="f-species-notes" rows="2" placeholder="Names / observations…" style="margin-top:4px;resize:vertical"></textarea>
+      <textarea id="f-species-notes" rows="2" placeholder="Names / observations…" style="margin-top:4px;resize:vertical" autocomplete="off"></textarea>
+      <datalist id="species-list"></datalist>
     </div>
 
     <p class="section-label" style="margin-top:14px">Observer Notes</p>
@@ -624,7 +636,8 @@ function switchTab(name) {
   document.getElementById('tbtn-' + name).classList.add('active');
   activeTab = name;
   if (name === 'map') { if (lmap) lmap.invalidateSize(); }
-  if (name === 'nav') drawCompass();
+  if (name === 'nav') { drawCompass(); populateWaypointSel(); }
+  if (name === 'rec') updateSpeciesAutocomplete();
   if (name === 'data') renderRecordList();
 }
 
@@ -777,13 +790,32 @@ function onTargetChange() {
 }
 
 function updateNavUI() {
+  const banner = document.getElementById('dist-banner');
   if (!currentTarget || !gps.lat) {
     if (!currentTarget) { document.getElementById('stat-dist').textContent = '—'; document.getElementById('stat-bear').textContent = '—'; }
+    banner.style.display = 'none';
     drawCompass();
     return;
   }
   const dist = haversine(gps.lat, gps.lon, currentTarget.lat, currentTarget.lon);
   const bear = bearing(gps.lat, gps.lon, currentTarget.lat, currentTarget.lon);
+  const reached = dist < 8;
+
+  // Big distance banner
+  banner.style.display = 'block';
+  banner.style.background = reached ? 'var(--ok)' : 'var(--primary)';
+  if (reached) {
+    document.getElementById('dist-big').textContent = '✅';
+    document.getElementById('dist-unit').textContent = 'Arrived!';
+  } else if (dist < 1000) {
+    document.getElementById('dist-big').textContent = Math.round(dist);
+    document.getElementById('dist-unit').textContent = 'm remaining';
+  } else {
+    document.getElementById('dist-big').textContent = (dist/1000).toFixed(2);
+    document.getElementById('dist-unit').textContent = 'km remaining';
+  }
+
+  // Stat cards
   const distStr = dist < 1000 ? Math.round(dist) + '' : (dist/1000).toFixed(2);
   const distU   = dist < 1000 ? 'm' : 'km';
   document.getElementById('stat-dist').textContent = distStr;
@@ -791,8 +823,75 @@ function updateNavUI() {
   document.getElementById('stat-bear').textContent = Math.round(bear) + '°';
   document.getElementById('stat-lat').textContent = gps.lat.toFixed(6);
   document.getElementById('stat-lon').textContent = gps.lon.toFixed(6);
-  document.getElementById('at-target').style.display = dist < 8 ? 'block' : 'none';
+  document.getElementById('at-target').style.display = reached ? 'block' : 'none';
   drawCompass(bear);
+}
+
+function populateWaypointSel() {
+  const sel = document.getElementById('wp-sel');
+  const recs = loadRecs().filter(r => r.gps_lat && r.gps_lon);
+  sel.innerHTML = '<option value="">— saved GPS records —</option>';
+  recs.slice().reverse().forEach(r => {
+    const o = document.createElement('option');
+    o.value = JSON.stringify({ lat: +r.gps_lat, lon: +r.gps_lon, id: r.plot });
+    o.textContent = `${r.plot} · ${(+r.gps_lat).toFixed(5)}, ${(+r.gps_lon).toFixed(5)} · ±${r.gps_acc_m}m · ${r.ts.slice(11,16)}`;
+    sel.appendChild(o);
+  });
+  if (!recs.length) sel.innerHTML = '<option value="">— no captured waypoints yet —</option>';
+}
+
+function updateSpeciesAutocomplete() {
+  const dl = document.getElementById('species-list');
+  if (!dl) return;
+  const recs = loadRecs();
+  const names = new Set();
+  recs.forEach(r => {
+    if (!r.species_notes) return;
+    // Split on commas, semicolons, newlines; trim; collect unique non-empty names
+    r.species_notes.split(/[,;\n]+/).forEach(s => {
+      const t = s.trim();
+      if (t.length > 1) names.add(t);
+    });
+  });
+  dl.innerHTML = '';
+  names.forEach(n => {
+    const opt = document.createElement('option');
+    opt.value = n;
+    dl.appendChild(opt);
+  });
+  // Wire datalist to textarea (browsers need list attr on an <input>; for textarea we simulate)
+  const ta = document.getElementById('f-species-notes');
+  if (ta && !ta._acBound) {
+    ta._acBound = true;
+    // On input, suggest via a hidden <input> trick – simpler: just keep datalist sibling
+    // Most mobile browsers won't autocomplete textarea; wire a helper <input> approach
+    let helper = document.getElementById('species-ac-helper');
+    if (!helper) {
+      helper = document.createElement('input');
+      helper.id = 'species-ac-helper';
+      helper.setAttribute('list', 'species-list');
+      helper.placeholder = 'Type to search species…';
+      helper.style.cssText = 'width:100%;margin-top:4px;border:1px dashed var(--border);border-radius:6px;padding:6px 8px;background:var(--surface);color:var(--fg);font-size:14px;';
+      ta.parentNode.insertBefore(helper, ta.nextSibling);
+      helper.addEventListener('change', () => {
+        if (!helper.value) return;
+        const existing = ta.value.trim();
+        ta.value = existing ? existing + ', ' + helper.value : helper.value;
+        helper.value = '';
+      });
+    }
+  }
+}
+
+function onWaypointChange() {
+  const val = document.getElementById('wp-sel').value;
+  if (!val) return;
+  const wp = JSON.parse(val);
+  document.getElementById('target-sel').value = '';  // clear block/plot selector
+  currentTarget = { lat: wp.lat, lon: wp.lon };
+  document.getElementById('target-info').innerHTML =
+    `<strong>Waypoint: ${wp.id}</strong><br>Lat ${wp.lat.toFixed(6)} · Lon ${wp.lon.toFixed(6)}<br><em>Captured GPS record</em>`;
+  updateNavUI();
 }
 
 function drawCompass(bearToTarget) {
@@ -962,6 +1061,8 @@ function saveRecord() {
 
   document.getElementById('rec-msg').textContent = `✅ Record saved for ${plot} at ${new Date().toLocaleTimeString()}`;
   setTimeout(() => document.getElementById('rec-msg').textContent = '', 3000);
+  updateSpeciesAutocomplete();
+  populateWaypointSel();
 }
 
 function clearForm() {
