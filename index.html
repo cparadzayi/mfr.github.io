@@ -1,0 +1,1094 @@
+<!-- MFR Field App - Mapfungautsi Forest Reserve 2026 field campaign -->
+<title>MFR Field App</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* ── Design tokens: forest green + amber, high-contrast field palette ── */
+:root {
+  --bg:       #edf4ed;
+  --surface:  #ffffff;
+  --surface2: #f2f8f2;
+  --fg:       #0c1e0c;
+  --fg2:      #3c5a3c;
+  --fg3:      #7a9a7a;
+  --border:   #c4d6c4;
+  --primary:  #0e3d1a;
+  --primary2: #1a6e30;
+  --accent:   #cc8c08;
+  --accent2:  #f0ab18;
+  --dense:    #1a6b2e;
+  --mixed:    #5a9440;
+  --shrub:    #b88020;
+  --gps:      #1858c8;
+  --ok:       #1a7a30;
+  --warn:     #a82010;
+  --tab-h:    62px;
+  --hdr-h:    54px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #091409; --surface: #102010; --surface2: #182818;
+    --fg: #deeede; --fg2: #88a888; --fg3: #507050;
+    --border: #284028; --primary: #1a6e30; --primary2: #22883c;
+    --accent: #d49818; --accent2: #f0b828;
+    --dense: #22803a; --mixed: #68a050; --shrub: #c89030;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #091409; --surface: #102010; --surface2: #182818;
+  --fg: #deeede; --fg2: #88a888; --fg3: #507050;
+  --border: #284028; --primary: #1a6e30; --primary2: #22883c;
+  --accent: #d49818; --accent2: #f0b828;
+  --dense: #22803a; --mixed: #68a050; --shrub: #c89030;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0 }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  background: var(--bg); color: var(--fg); font-size: 15px;
+  display: flex; flex-direction: column;
+  padding-left:  max(16px, env(safe-area-inset-left,  0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+/* ── Header ── */
+#hdr {
+  position: sticky; top: env(safe-area-inset-top, 0px);
+  background: var(--primary); color: #fff;
+  padding: 0 16px; height: var(--hdr-h);
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; z-index: 20; flex-shrink: 0;
+  margin-left: calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
+  margin-right: calc(-1 * max(16px, env(safe-area-inset-right, 0px)));
+  padding-left:  max(16px, env(safe-area-inset-left,  0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+body::before {
+  content: ""; position: fixed; inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--primary); z-index: 21;
+}
+#hdr-title { font-size: 17px; font-weight: 700; letter-spacing: .3px; }
+#hdr-sub   { font-size: 11px; opacity: .75; }
+#gps-pill  {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 11px; font-weight: 600;
+  background: rgba(255,255,255,.18); border-radius: 20px;
+  padding: 4px 10px; white-space: nowrap; cursor: pointer;
+  flex-shrink: 0;
+}
+#gps-dot { width: 8px; height: 8px; border-radius: 50%; background: #aaa; flex-shrink: 0; }
+#gps-dot.ok   { background: #4ef070; box-shadow: 0 0 6px #4ef070; animation: pulse 2s infinite; }
+#gps-dot.poor { background: #f0c040; }
+#gps-dot.off  { background: #aaa; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.5} }
+
+/* ── Main scrollable area ── */
+#main { flex: 1; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+
+/* ── Tab content ── */
+.tab-panel { display: none; flex: 1; overflow-y: auto; overflow-x: hidden; }
+.tab-panel.active { display: flex; flex-direction: column; }
+
+/* ── Bottom tab bar ── */
+#tabbar {
+  display: flex; flex-shrink: 0;
+  background: var(--surface); border-top: 1px solid var(--border);
+  height: var(--tab-h);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  margin-left: calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
+  margin-right: calc(-1 * max(16px, env(safe-area-inset-right, 0px)));
+}
+.tab-btn {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; border: none; background: transparent; color: var(--fg3);
+  font-size: 10px; font-weight: 600; letter-spacing: .3px; cursor: pointer;
+  padding-bottom: 2px; transition: color .15s;
+}
+.tab-btn svg { width: 24px; height: 24px; }
+.tab-btn.active { color: var(--primary2); }
+.tab-btn.active svg { stroke: var(--primary2); }
+
+/* ── Shared components ── */
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 14px 16px; margin: 10px 0;
+}
+.section-label {
+  font-size: 11px; font-weight: 700; letter-spacing: 1px;
+  text-transform: uppercase; color: var(--fg3); margin-bottom: 8px;
+}
+.big-num { font-size: 48px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -1px; }
+.mid-num { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.unit    { font-size: 16px; font-weight: 600; color: var(--fg2); margin-left: 4px; }
+
+select, input[type=text], textarea, input[type=number] {
+  width: 100%; border: 1.5px solid var(--border); border-radius: 8px;
+  background: var(--surface2); color: var(--fg);
+  padding: 10px 12px; font-size: 15px; font-family: inherit;
+  margin-top: 4px; appearance: none;
+}
+select { padding-right: 32px; }
+label { font-size: 13px; font-weight: 600; color: var(--fg2); display: block; margin-top: 12px; }
+
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  border: none; border-radius: 10px; padding: 13px 20px;
+  font-size: 15px; font-weight: 700; cursor: pointer; width: 100%;
+  transition: opacity .15s; letter-spacing: .2px;
+}
+.btn:active { opacity: .8; }
+.btn-primary { background: var(--primary2); color: #fff; margin-top: 12px; }
+.btn-accent  { background: var(--accent); color: #fff; margin-top: 8px; }
+.btn-outline { background: transparent; color: var(--fg); border: 1.5px solid var(--border); margin-top: 8px; }
+.btn-sm { padding: 8px 14px; font-size: 13px; width: auto; border-radius: 8px; }
+
+.badge {
+  display: inline-block; padding: 2px 8px; border-radius: 20px;
+  font-size: 11px; font-weight: 700; letter-spacing: .3px;
+}
+.badge-dense  { background: var(--dense);  color: #fff; }
+.badge-mixed  { background: var(--mixed);  color: #fff; }
+.badge-shrub  { background: var(--shrub);  color: #fff; }
+.badge-near   { background: var(--surface2); color: var(--fg2); border: 1px solid var(--border); }
+.badge-int    { background: var(--primary); color: #fff; }
+
+/* ── MAP TAB ── */
+#map-wrap { flex: 1; position: relative; overflow: hidden; }
+#map-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#map-legend {
+  position: absolute; bottom: 12px; left: 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 8px 12px; font-size: 11px; display: flex; flex-direction: column; gap: 4px;
+}
+.leg-row { display: flex; align-items: center; gap: 6px; }
+.leg-swatch { width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0; }
+#map-info {
+  position: absolute; top: 10px; right: 10px; left: 10px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 8px 12px; font-size: 12px; display: none;
+}
+#map-zoom { position: absolute; bottom: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; }
+.zoom-btn {
+  width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--fg); font-size: 22px; font-weight: 300;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+
+/* ── NAVIGATE TAB ── */
+#nav-panel { padding: 12px 0; gap: 0; }
+#nav-selector { padding: 0; }
+#compass-wrap { display: flex; justify-content: center; padding: 16px 0 8px; }
+#compass-canvas { display: block; }
+#nav-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.stat-card .label { font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--fg3); }
+.stat-card .value { font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.stat-card .sub   { font-size: 12px; color: var(--fg2); margin-top: 2px; }
+#at-target {
+  background: var(--ok); color: #fff; border-radius: 12px; padding: 14px 16px;
+  font-size: 17px; font-weight: 700; text-align: center; display: none; margin: 10px 0;
+}
+
+/* ── RECORD TAB ── */
+#rec-panel { padding: 10px 0 24px; }
+#rec-gps-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+#rec-gps-val { flex: 1; font-size: 12px; color: var(--fg2); font-family: monospace; }
+.species-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.spc-row { display: flex; flex-direction: column; }
+.spc-row label { margin-top: 0; font-size: 12px; }
+.spc-row input { padding: 8px 10px; font-size: 14px; }
+
+/* ── DATA TAB ── */
+#data-panel { padding: 10px 0 24px; }
+#rec-list { display: flex; flex-direction: column; gap: 8px; }
+.rec-item {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px 14px; font-size: 13px;
+}
+.rec-item-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.rec-item-id  { font-weight: 700; }
+.rec-item-ts  { font-size: 11px; color: var(--fg3); }
+.rec-item-det { color: var(--fg2); font-size: 12px; }
+#empty-msg { text-align: center; color: var(--fg3); padding: 32px 0; font-size: 14px; }
+
+/* inner padded wrapper for tab panels */
+.panel-inner { padding: 0 16px; flex: 1; display: flex; flex-direction: column; }
+</style>
+
+<!-- ═══ HEADER ══════════════════════════════════════════ -->
+<div id="hdr">
+  <div>
+    <div id="hdr-title">🌿 MFR Field App</div>
+    <div id="hdr-sub">Mapfungautsi Forest Reserve · 2026</div>
+  </div>
+  <div id="gps-pill" onclick="requestGPS()">
+    <div id="gps-dot" class="off"></div>
+    <span id="gps-label">GPS OFF</span>
+  </div>
+</div>
+
+<!-- ═══ MAIN ═════════════════════════════════════════════ -->
+<div id="main">
+
+<!-- ── MAP ── -->
+<div class="tab-panel active" id="tab-map">
+  <div id="map-wrap">
+    <canvas id="map-canvas"></canvas>
+    <div id="map-info">
+      <strong id="mi-name">—</strong>
+      <span id="mi-class"></span> ·
+      <span id="mi-band"></span> ·
+      <span id="mi-day"></span>
+      <div style="margin-top:4px;display:flex;gap:8px">
+        <button class="btn btn-sm btn-primary" onclick="selectTargetFromMap()">🎯 Navigate here</button>
+        <button class="btn btn-sm btn-outline" onclick="closeMapInfo()">✕</button>
+      </div>
+    </div>
+    <div id="map-legend">
+      <div class="leg-row"><div class="leg-swatch" style="background:var(--dense)"></div>Dense woodland</div>
+      <div class="leg-row"><div class="leg-swatch" style="background:var(--mixed)"></div>Mixed woodland</div>
+      <div class="leg-row"><div class="leg-swatch" style="background:var(--shrub)"></div>Shrub / grass</div>
+      <div class="leg-row"><div class="leg-swatch" style="background:var(--gps);border-radius:50%"></div>Your position</div>
+    </div>
+    <div id="map-zoom">
+      <div class="zoom-btn" onclick="mapZoom(1.3)">+</div>
+      <div class="zoom-btn" onclick="mapZoom(0.77)">−</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── NAVIGATE ── -->
+<div class="tab-panel" id="tab-nav">
+  <div class="panel-inner" id="nav-panel">
+    <div id="nav-selector">
+      <p class="section-label" style="margin-top:14px">Select Target</p>
+      <select id="target-sel" onchange="onTargetChange()">
+        <option value="">— choose a block or plot —</option>
+      </select>
+    </div>
+
+    <div id="compass-wrap">
+      <canvas id="compass-canvas" width="260" height="260"></canvas>
+    </div>
+
+    <div id="at-target">✅ You have reached the target!</div>
+
+    <div id="nav-stats">
+      <div class="stat-card">
+        <div class="label">Distance</div>
+        <div class="value" id="stat-dist">—</div>
+        <div class="sub" id="stat-dist-u">awaiting GPS</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Bearing</div>
+        <div class="value" id="stat-bear">—</div>
+        <div class="sub">°True North</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Your Lat</div>
+        <div class="value" style="font-size:20px" id="stat-lat">—</div>
+        <div class="sub" id="stat-acc">no fix</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">Your Lon</div>
+        <div class="value" style="font-size:20px" id="stat-lon">—</div>
+        <div class="sub">WGS84</div>
+      </div>
+    </div>
+
+    <div style="margin-top:12px">
+      <div class="section-label">Target Info</div>
+      <div class="card" style="font-size:13px;line-height:1.9" id="target-info">
+        Select a block or plot above to begin navigation.
+      </div>
+    </div>
+
+    <div style="height:16px"></div>
+  </div>
+</div>
+
+<!-- ── RECORD ── -->
+<div class="tab-panel" id="tab-rec">
+  <div class="panel-inner" id="rec-panel">
+    <p class="section-label" style="margin-top:14px">Plot Identity</p>
+    <div class="card" style="padding:12px 14px">
+      <label>Block</label>
+      <select id="rec-block" onchange="onRecBlockChange()"></select>
+      <label>Plot</label>
+      <select id="rec-plot"></select>
+    </div>
+
+    <p class="section-label" style="margin-top:14px">GPS Position at Plot</p>
+    <div class="card" style="padding:12px 14px">
+      <div id="rec-gps-row">
+        <div id="rec-gps-val">No GPS fix yet</div>
+        <button class="btn btn-sm btn-primary" onclick="captureGPS()" style="width:auto">📍 Capture</button>
+      </div>
+      <div id="rec-gps-acc" style="font-size:11px;color:var(--fg3);margin-top:4px"></div>
+    </div>
+
+    <p class="section-label" style="margin-top:14px">Structural Measurements</p>
+    <div class="card" style="padding:12px 14px">
+      <label>Canopy cover (%) – visual estimate</label>
+      <input type="number" id="f-canopy" min="0" max="100" placeholder="e.g. 65">
+      <label>Basal area – count of stems ≥ 5 cm DBH</label>
+      <input type="number" id="f-stems" min="0" placeholder="count">
+      <label>Litter depth (cm) – average of 4 corners</label>
+      <input type="number" id="f-litter" min="0" step="0.1" placeholder="cm">
+      <label>Disturbance signs</label>
+      <select id="f-disturb">
+        <option value="none">None observed</option>
+        <option value="low">Low – occasional stumps / tracks</option>
+        <option value="moderate">Moderate – multiple stumps / paths</option>
+        <option value="high">High – open clearings / active cutting</option>
+      </select>
+    </div>
+
+    <p class="section-label" style="margin-top:14px">Medicinal Species Detected</p>
+    <div class="card" style="padding:12px 14px">
+      <div class="species-grid">
+        <div class="spc-row"><label>Xeroderris stuhlmannii</label><input type="number" id="sp1" min="0" placeholder="count"></div>
+        <div class="spc-row"><label>Brachystegia spiciformis</label><input type="number" id="sp2" min="0" placeholder="count"></div>
+        <div class="spc-row"><label>Julbernardia globiflora</label><input type="number" id="sp3" min="0" placeholder="count"></div>
+        <div class="spc-row"><label>Baikiaea plurijuga</label><input type="number" id="sp4" min="0" placeholder="count"></div>
+        <div class="spc-row"><label>Securidaca longepedunculata</label><input type="number" id="sp5" min="0" placeholder="count"></div>
+        <div class="spc-row"><label>Warburgia salutaris</label><input type="number" id="sp6" min="0" placeholder="count"></div>
+        <div class="spc-row"><label>Prunus africana</label><input type="number" id="sp7" min="0" placeholder="count"></div>
+        <div class="spc-row"><label>Other spp. (count)</label><input type="number" id="sp8" min="0" placeholder="count"></div>
+      </div>
+      <label>Other species notes</label>
+      <textarea id="f-species-notes" rows="2" placeholder="Names / observations…" style="margin-top:4px;resize:vertical"></textarea>
+    </div>
+
+    <p class="section-label" style="margin-top:14px">Observer Notes</p>
+    <div class="card" style="padding:12px 14px">
+      <label>Observer name</label>
+      <input type="text" id="f-observer" placeholder="Your name">
+      <label>Field notes</label>
+      <textarea id="f-notes" rows="3" placeholder="Any additional observations, difficulties, deviations from protocol…" style="margin-top:4px;resize:vertical"></textarea>
+    </div>
+
+    <button class="btn btn-primary" onclick="saveRecord()">💾 Save Record</button>
+    <button class="btn btn-outline" onclick="clearForm()">↺ Clear Form</button>
+    <div id="rec-msg" style="font-size:13px;text-align:center;margin-top:8px;color:var(--ok)"></div>
+    <div style="height:16px"></div>
+  </div>
+</div>
+
+<!-- ── DATA ── -->
+<div class="tab-panel" id="tab-data">
+  <div class="panel-inner" id="data-panel">
+    <p class="section-label" style="margin-top:14px">Saved Records</p>
+    <div id="rec-list"><div id="empty-msg">No records saved yet.<br>Go to Record tab to log plot data.</div></div>
+    <button class="btn btn-accent" onclick="exportCSV()" style="margin-top:16px">⬇ Export CSV</button>
+    <button class="btn btn-outline" onclick="confirmClear()" style="margin-top:4px">🗑 Clear all records</button>
+    <div style="height:16px"></div>
+  </div>
+</div>
+
+</div><!-- /main -->
+
+<!-- ═══ TAB BAR ═════════════════════════════════════════ -->
+<div id="tabbar">
+  <button class="tab-btn active" id="tbtn-map" onclick="switchTab('map')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/>
+      <line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/>
+    </svg>
+    Map
+  </button>
+  <button class="tab-btn" id="tbtn-nav" onclick="switchTab('nav')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
+    </svg>
+    Navigate
+  </button>
+  <button class="tab-btn" id="tbtn-rec" onclick="switchTab('rec')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+      <polyline points="14 2 14 8 20 8"/>
+      <line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+      <polyline points="10 9 9 9 8 9"/>
+    </svg>
+    Record
+  </button>
+  <button class="tab-btn" id="tbtn-data" onclick="switchTab('data')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
+      <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
+    </svg>
+    Data
+  </button>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════
+//  FIELD DATA  — Mapfungautsi Forest Reserve 2026
+// ═══════════════════════════════════════════════════
+const BLOCKS = [
+  { id:'B1', day:'Day 4', cls:'Dense',      band:'Near',     lat:-18.515153, lon:28.692728, E:678690, N:7951980 },
+  { id:'B2', day:'Day 4', cls:'Shrub/grass',band:'Near',     lat:-18.424052, lon:28.725911, E:682290, N:7962030 },
+  { id:'B3', day:'Day 3', cls:'Dense',      band:'Interior', lat:-18.413698, lon:28.818942, E:692130, N:7963080 },
+  { id:'B4', day:'Day 3', cls:'Mixed',      band:'Interior', lat:-18.323393, lon:28.986846, E:709980, N:7972890 },
+  { id:'B5', day:'Day 2', cls:'Dense',      band:'Interior', lat:-18.450675, lon:29.021531, E:713490, N:7958760 },
+  { id:'B6', day:'Day 1', cls:'Mixed',      band:'Near',     lat:-18.487410, lon:29.033039, E:714660, N:7954680 },
+  { id:'B7', day:'Day 1', cls:'Mixed',      band:'Near',     lat:-18.519528, lon:28.994498, E:710550, N:7951170 },
+  { id:'B8', day:'Day 2', cls:'Shrub/grass',band:'Near',     lat:-18.445330, lon:29.064915, E:718080, N:7959300 },
+];
+
+const PLOTS = [
+  { id:'B1-P1', block:'B1', lat:-18.515153, lon:28.692017 },
+  { id:'B1-P2', block:'B1', lat:-18.515153, lon:28.693439 },
+  { id:'B2-P1', block:'B2', lat:-18.424052, lon:28.725201 },
+  { id:'B2-P2', block:'B2', lat:-18.424052, lon:28.726621 },
+  { id:'B3-P1', block:'B3', lat:-18.413698, lon:28.818232 },
+  { id:'B3-P2', block:'B3', lat:-18.413698, lon:28.819652 },
+  { id:'B4-P1', block:'B4', lat:-18.323393, lon:28.986136 },
+  { id:'B4-P2', block:'B4', lat:-18.323393, lon:28.987556 },
+  { id:'B5-P1', block:'B5', lat:-18.450675, lon:29.020821 },
+  { id:'B5-P2', block:'B5', lat:-18.450675, lon:29.022241 },
+  { id:'B6-P1', block:'B6', lat:-18.487410, lon:29.032329 },
+  { id:'B6-P2', block:'B6', lat:-18.487410, lon:29.033749 },
+  { id:'B7-P1', block:'B7', lat:-18.519528, lon:28.993787 },
+  { id:'B7-P2', block:'B7', lat:-18.519528, lon:28.995209 },
+  { id:'B8-P1', block:'B8', lat:-18.445330, lon:29.064205 },
+  { id:'B8-P2', block:'B8', lat:-18.445330, lon:29.065625 },
+];
+
+const TARGETS = [
+  ...BLOCKS.map(b => ({ id: b.id, label: `${b.id} — Block centre (${b.cls}, ${b.band}, ${b.day})`, lat: b.lat, lon: b.lon, block: b })),
+  ...PLOTS.map(p => { const b = BLOCKS.find(x => x.id === p.block); return { id: p.id, label: `${p.id} — Plot (${b.cls}, ${b.band}, ${b.day})`, lat: p.lat, lon: p.lon, plot: p, block: b }; }),
+];
+
+// ── Colour mapping ──
+const CLASS_COLORS = { 'Dense': '#1a6b2e', 'Mixed': '#5a9440', 'Shrub/grass': '#b88020' };
+const CLASS_DARK   = { 'Dense': '#22883a', 'Mixed': '#6aaa50', 'Shrub/grass': '#c89030' };
+
+function clsColor(cls) {
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark' ||
+    (!document.documentElement.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme:dark)').matches);
+  return (dark ? CLASS_DARK : CLASS_COLORS)[cls] || '#888';
+}
+
+// ═══════════════════════════════════════════════════
+//  GPS STATE
+// ═══════════════════════════════════════════════════
+let gps = { lat: null, lon: null, acc: null, heading: null, watching: false, watchId: null };
+
+function requestGPS() {
+  if (!navigator.geolocation) { alert('Geolocation not available on this device/browser.'); return; }
+  if (gps.watching) { stopGPS(); return; }
+  setGpsPill('poor', 'Locating…');
+  gps.watchId = navigator.geolocation.watchPosition(onGPSSuccess, onGPSError,
+    { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 });
+  gps.watching = true;
+}
+
+function stopGPS() {
+  if (gps.watchId != null) navigator.geolocation.clearWatch(gps.watchId);
+  gps.watching = false; gps.lat = null; gps.lon = null;
+  setGpsPill('off', 'GPS OFF');
+  document.getElementById('stat-lat').textContent = '—';
+  document.getElementById('stat-lon').textContent = '—';
+  document.getElementById('stat-acc').textContent = 'no fix';
+}
+
+function onGPSSuccess(pos) {
+  gps.lat = pos.coords.latitude;
+  gps.lon = pos.coords.longitude;
+  gps.acc = pos.coords.accuracy;
+  if (pos.coords.heading != null && !isNaN(pos.coords.heading)) gps.heading = pos.coords.heading;
+  const accStr = `±${Math.round(gps.acc)} m`;
+  const good = gps.acc < 15;
+  setGpsPill(good ? 'ok' : 'poor', good ? accStr : '~ ' + accStr);
+  document.getElementById('stat-lat').textContent = gps.lat.toFixed(6);
+  document.getElementById('stat-lon').textContent = gps.lon.toFixed(6);
+  document.getElementById('stat-acc').textContent = `±${Math.round(gps.acc)} m accuracy`;
+  updateNavUI();
+  drawMap();
+}
+
+function onGPSError(err) {
+  const msgs = { 1: 'Permission denied', 2: 'Position unavailable', 3: 'Timeout' };
+  setGpsPill('off', msgs[err.code] || 'GPS error');
+  gps.watching = false;
+}
+
+function setGpsPill(state, text) {
+  document.getElementById('gps-dot').className = 'off';
+  document.getElementById('gps-dot').className = state;
+  document.getElementById('gps-label').textContent = text;
+}
+
+// ── Device orientation for compass heading ──
+let deviceHeading = null;
+function setupOrientation() {
+  if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
+    // iOS 13+
+    DeviceOrientationEvent.requestPermission().then(s => {
+      if (s === 'granted') window.addEventListener('deviceorientationabsolute', onOrient, true);
+    }).catch(() => {});
+  } else {
+    window.addEventListener('deviceorientationabsolute', onOrient, true);
+    window.addEventListener('deviceorientation', onOrient, true);
+  }
+}
+
+function onOrient(e) {
+  if (e.absolute && e.alpha != null) {
+    deviceHeading = (360 - e.alpha) % 360;
+  } else if (e.webkitCompassHeading != null) {
+    deviceHeading = e.webkitCompassHeading;
+  }
+}
+
+// ═══════════════════════════════════════════════════
+//  HAVERSINE / BEARING
+// ═══════════════════════════════════════════════════
+function haversine(lat1, lon1, lat2, lon2) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (lat2 - lat1) * r, dLon = (lon2 - lon1) * r;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*r)*Math.cos(lat2*r)*Math.sin(dLon/2)**2;
+  return R * 2 * Math.asin(Math.sqrt(a));
+}
+
+function bearing(lat1, lon1, lat2, lon2) {
+  const r = Math.PI / 180;
+  const dLon = (lon2 - lon1) * r;
+  const y = Math.sin(dLon) * Math.cos(lat2 * r);
+  const x = Math.cos(lat1*r)*Math.sin(lat2*r) - Math.sin(lat1*r)*Math.cos(lat2*r)*Math.cos(dLon);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+
+// ═══════════════════════════════════════════════════
+//  TAB SWITCHING
+// ═══════════════════════════════════════════════════
+let activeTab = 'map';
+function switchTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  document.getElementById('tbtn-' + name).classList.add('active');
+  activeTab = name;
+  if (name === 'map') { resizeMap(); drawMap(); }
+  if (name === 'nav') drawCompass();
+  if (name === 'data') renderRecordList();
+}
+
+// ═══════════════════════════════════════════════════
+//  MAP
+// ═══════════════════════════════════════════════════
+let mapScale = 1, mapPanX = 0, mapPanY = 0;
+let mapTouchStart = null, mapSelectedId = null;
+let mapIsDragging = false, mapTouchDist = null;
+
+const MC = document.getElementById('map-canvas');
+const MCX = MC.getContext('2d');
+
+// Coordinate bounds with 10% margin
+const minLon = 28.68, maxLon = 29.075, minLat = -18.53, maxLat = -18.31;
+const lonSpan = maxLon - minLon, latSpan = maxLat - minLat;
+
+function latLonToFrac(lat, lon) {
+  return { fx: (lon - minLon) / lonSpan, fy: (lat - maxLat) / (minLat - maxLat) };
+}
+
+function resizeMap() {
+  const w = MC.parentElement.clientWidth, h = MC.parentElement.clientHeight;
+  MC.width = w; MC.height = h;
+}
+
+function coordToScreen(lat, lon) {
+  const { fx, fy } = latLonToFrac(lat, lon);
+  const baseX = fx * MC.width + mapPanX, baseY = fy * MC.height + mapPanY;
+  const cx = MC.width/2, cy = MC.height/2;
+  return { x: cx + (baseX - cx) * mapScale, y: cy + (baseY - cy) * mapScale };
+}
+
+function blockSizePx() {
+  // 300m in degrees lon: 300/(111320*cos(lat))
+  const latR = -18.45;
+  const degLon = 300 / (111320 * Math.cos(latR * Math.PI/180));
+  return (degLon / lonSpan) * MC.width * mapScale;
+}
+
+function plotSizePx() {
+  const latR = -18.45;
+  const degLon = 20 / (111320 * Math.cos(latR * Math.PI/180));
+  return (degLon / lonSpan) * MC.width * mapScale;
+}
+
+function drawMap() {
+  if (!MC.width) return;
+  const w = MC.width, h = MC.height;
+  const dark = window.matchMedia('(prefers-color-scheme:dark)').matches;
+  const bgCol   = dark ? '#091409' : '#edf4ed';
+  const gridCol = dark ? '#1a2a1a' : '#d8ead8';
+  const textCol = dark ? '#c0d8c0' : '#1a3a1a';
+
+  MCX.clearRect(0, 0, w, h);
+  MCX.fillStyle = bgCol; MCX.fillRect(0, 0, w, h);
+
+  // Grid lines
+  MCX.strokeStyle = gridCol; MCX.lineWidth = 0.5;
+  for (let lon = 28.7; lon < 29.1; lon += 0.05) {
+    const { x } = coordToScreen(-18.42, lon);
+    MCX.beginPath(); MCX.moveTo(x, 0); MCX.lineTo(x, h); MCX.stroke();
+  }
+  for (let lat = -18.52; lat < -18.3; lat += 0.05) {
+    const { y } = coordToScreen(lat, 28.7);
+    MCX.beginPath(); MCX.moveTo(0, y); MCX.lineTo(w, y); MCX.stroke();
+  }
+
+  const bsz = blockSizePx(), psz = plotSizePx();
+
+  // Draw blocks
+  for (const b of BLOCKS) {
+    const { x, y } = coordToScreen(b.lat, b.lon);
+    const col = clsColor(b.cls);
+    const isSel = mapSelectedId && (mapSelectedId === b.id || mapSelectedId.startsWith(b.id + '-P'));
+    MCX.fillStyle = col + (isSel ? 'cc' : '55');
+    MCX.strokeStyle = isSel ? '#f0b818' : col;
+    MCX.lineWidth = isSel ? 2.5 : 1.5;
+    MCX.beginPath();
+    MCX.rect(x - bsz/2, y - bsz/2, bsz, bsz);
+    MCX.fill(); MCX.stroke();
+
+    // Label
+    if (bsz > 20) {
+      MCX.fillStyle = textCol; MCX.font = `bold ${Math.max(10, Math.min(14, bsz/5))}px system-ui`;
+      MCX.textAlign = 'center'; MCX.textBaseline = 'middle';
+      MCX.fillText(b.id, x, y - bsz * 0.18);
+      MCX.font = `${Math.max(8, Math.min(11, bsz/6))}px system-ui`;
+      MCX.fillText(b.day, x, y + bsz * 0.18);
+    }
+  }
+
+  // Draw plots
+  for (const p of PLOTS) {
+    const { x, y } = coordToScreen(p.lat, p.lon);
+    const b = BLOCKS.find(x => x.id === p.block);
+    const col = clsColor(b.cls);
+    const isSel = mapSelectedId === p.id;
+    MCX.fillStyle = isSel ? '#f0b818' : '#fff';
+    MCX.strokeStyle = isSel ? '#f0b818' : col;
+    MCX.lineWidth = isSel ? 2.5 : 1.5;
+    const sz = Math.max(5, psz);
+    MCX.beginPath(); MCX.rect(x - sz/2, y - sz/2, sz, sz);
+    MCX.fill(); MCX.stroke();
+  }
+
+  // GPS position
+  if (gps.lat != null) {
+    const { x, y } = coordToScreen(gps.lat, gps.lon);
+    const accR = Math.max(2, (gps.acc / (lonSpan * 111320 * Math.cos(-18.45*Math.PI/180))) * w * mapScale);
+    MCX.fillStyle = 'rgba(24,88,200,0.12)';
+    MCX.beginPath(); MCX.arc(x, y, accR, 0, 2*Math.PI); MCX.fill();
+    MCX.fillStyle = '#1858c8';
+    MCX.beginPath(); MCX.arc(x, y, 7, 0, 2*Math.PI); MCX.fill();
+    MCX.strokeStyle = '#fff'; MCX.lineWidth = 2;
+    MCX.beginPath(); MCX.arc(x, y, 7, 0, 2*Math.PI); MCX.stroke();
+  }
+
+  // North arrow
+  MCX.fillStyle = textCol; MCX.font = 'bold 11px system-ui';
+  MCX.textAlign = 'right'; MCX.textBaseline = 'top';
+  MCX.fillText('N↑', w - 12, 10);
+}
+
+// Map pan/zoom touch
+MC.addEventListener('touchstart', e => {
+  mapIsDragging = false;
+  if (e.touches.length === 1) {
+    mapTouchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY, panX: mapPanX, panY: mapPanY };
+    mapTouchDist = null;
+  } else if (e.touches.length === 2) {
+    mapTouchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  }
+});
+
+MC.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (e.touches.length === 1 && mapTouchStart) {
+    const dx = e.touches[0].clientX - mapTouchStart.x, dy = e.touches[0].clientY - mapTouchStart.y;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) mapIsDragging = true;
+    mapPanX = mapTouchStart.panX + dx; mapPanY = mapTouchStart.panY + dy;
+    drawMap();
+  } else if (e.touches.length === 2 && mapTouchDist != null) {
+    const nd = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    mapZoom(nd / mapTouchDist); mapTouchDist = nd;
+  }
+}, { passive: false });
+
+MC.addEventListener('touchend', e => {
+  if (!mapIsDragging && mapTouchStart && e.changedTouches.length) {
+    const r = MC.getBoundingClientRect();
+    const tx = e.changedTouches[0].clientX - r.left, ty = e.changedTouches[0].clientY - r.top;
+    checkMapTap(tx, ty);
+  }
+  mapTouchStart = null;
+});
+
+MC.addEventListener('click', e => {
+  const r = MC.getBoundingClientRect();
+  checkMapTap(e.clientX - r.left, e.clientY - r.top);
+});
+
+function checkMapTap(tx, ty) {
+  const bsz = blockSizePx(), psz = Math.max(8, plotSizePx());
+  // Check plots first (smaller, inside blocks)
+  for (const p of PLOTS) {
+    const { x, y } = coordToScreen(p.lat, p.lon);
+    if (Math.abs(tx - x) < psz && Math.abs(ty - y) < psz) {
+      const b = BLOCKS.find(bb => bb.id === p.block);
+      mapSelectedId = p.id;
+      showMapInfo(p.id, b.cls, b.band, b.day); drawMap(); return;
+    }
+  }
+  for (const b of BLOCKS) {
+    const { x, y } = coordToScreen(b.lat, b.lon);
+    if (Math.abs(tx - x) < bsz/2 + 4 && Math.abs(ty - y) < bsz/2 + 4) {
+      mapSelectedId = b.id;
+      showMapInfo(b.id, b.cls, b.band, b.day); drawMap(); return;
+    }
+  }
+  mapSelectedId = null; closeMapInfo(); drawMap();
+}
+
+function showMapInfo(id, cls, band, day) {
+  const el = document.getElementById('map-info');
+  document.getElementById('mi-name').textContent = id;
+  document.getElementById('mi-class').textContent = cls;
+  document.getElementById('mi-band').textContent = band;
+  document.getElementById('mi-day').textContent = day;
+  el.style.display = 'block';
+}
+
+function closeMapInfo() { document.getElementById('map-info').style.display = 'none'; }
+
+function mapZoom(factor) {
+  mapScale = Math.max(0.5, Math.min(12, mapScale * factor));
+  drawMap();
+}
+
+function selectTargetFromMap() {
+  if (!mapSelectedId) return;
+  document.getElementById('target-sel').value = mapSelectedId;
+  onTargetChange();
+  switchTab('nav');
+}
+
+// ═══════════════════════════════════════════════════
+//  NAVIGATE / COMPASS
+// ═══════════════════════════════════════════════════
+let currentTarget = null;
+let compassAnim = null;
+
+function populateTargetSel() {
+  const sel = document.getElementById('target-sel');
+  sel.innerHTML = '<option value="">— choose a block or plot —</option>';
+  BLOCKS.forEach(b => {
+    const o = document.createElement('option');
+    o.value = b.id; o.textContent = `${b.id} · Block centre · ${b.cls} · ${b.band} · ${b.day}`;
+    sel.appendChild(o);
+  });
+  PLOTS.forEach(p => {
+    const b = BLOCKS.find(x => x.id === p.block);
+    const o = document.createElement('option');
+    o.value = p.id; o.textContent = `${p.id} · Plot · ${b.cls} · ${b.band} · ${b.day}`;
+    sel.appendChild(o);
+  });
+}
+
+function onTargetChange() {
+  const v = document.getElementById('target-sel').value;
+  currentTarget = TARGETS.find(t => t.id === v) || null;
+  if (currentTarget) {
+    const info = document.getElementById('target-info');
+    const b = currentTarget.block;
+    info.innerHTML = `
+      <strong>${currentTarget.id}</strong><br>
+      Class: <strong>${b.cls}</strong> · Band: <strong>${b.band}</strong><br>
+      Suggested day: <strong>${b.day}</strong><br>
+      Target lat: <code>${currentTarget.lat.toFixed(6)}</code><br>
+      Target lon: <code>${currentTarget.lon.toFixed(6)}</code><br>
+      UTM 35S E: <code>${b.E || '—'}</code>  N: <code>${b.N || '—'}</code>
+    `;
+  } else {
+    document.getElementById('target-info').textContent = 'Select a block or plot above to begin navigation.';
+  }
+  updateNavUI();
+}
+
+function updateNavUI() {
+  if (!currentTarget || !gps.lat) {
+    if (!currentTarget) { document.getElementById('stat-dist').textContent = '—'; document.getElementById('stat-bear').textContent = '—'; }
+    drawCompass();
+    return;
+  }
+  const dist = haversine(gps.lat, gps.lon, currentTarget.lat, currentTarget.lon);
+  const bear = bearing(gps.lat, gps.lon, currentTarget.lat, currentTarget.lon);
+  const distStr = dist < 1000 ? Math.round(dist) + '' : (dist/1000).toFixed(2);
+  const distU   = dist < 1000 ? 'm' : 'km';
+  document.getElementById('stat-dist').textContent = distStr;
+  document.getElementById('stat-dist-u').textContent = distU + ' to target';
+  document.getElementById('stat-bear').textContent = Math.round(bear) + '°';
+  document.getElementById('stat-lat').textContent = gps.lat.toFixed(6);
+  document.getElementById('stat-lon').textContent = gps.lon.toFixed(6);
+  document.getElementById('at-target').style.display = dist < 8 ? 'block' : 'none';
+  drawCompass(bear);
+}
+
+function drawCompass(bearToTarget) {
+  const C = document.getElementById('compass-canvas');
+  const ctx = C.getContext('2d');
+  const dim = Math.min(window.innerWidth - 32, 260);
+  C.width = dim; C.height = dim;
+  const cx = dim/2, cy = dim/2, R = dim/2 - 8;
+  const dark = window.matchMedia('(prefers-color-scheme:dark)').matches;
+  const fg = dark ? '#c8e0c8' : '#1a3a1a';
+  const bg = dark ? '#102010' : '#ffffff';
+  const acc = dark ? '#d49818' : '#cc8c08';
+
+  ctx.clearRect(0, 0, dim, dim);
+
+  // Outer ring
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2*Math.PI);
+  ctx.fillStyle = bg; ctx.fill();
+  ctx.strokeStyle = dark ? '#2a442a' : '#c4d6c4'; ctx.lineWidth = 2; ctx.stroke();
+
+  // Cardinal ticks
+  const cardinals = ['N','NE','E','SE','S','SW','W','NW'];
+  cardinals.forEach((c, i) => {
+    const ang = (i * 45 - 90) * Math.PI / 180;
+    const major = i % 2 === 0;
+    const r1 = R - (major ? 14 : 8), r2 = R - 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + r2*Math.cos(ang), cy + r2*Math.sin(ang));
+    ctx.lineTo(cx + r1*Math.cos(ang), cy + r1*Math.sin(ang));
+    ctx.strokeStyle = c === 'N' ? '#c82020' : fg;
+    ctx.lineWidth = major ? 2 : 1; ctx.stroke();
+    if (major) {
+      ctx.fillStyle = c === 'N' ? '#c82020' : fg;
+      ctx.font = `bold ${c === 'N' ? 15 : 12}px system-ui`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const rr = R - 26;
+      ctx.fillText(c, cx + rr*Math.cos(ang), cy + rr*Math.sin(ang));
+    }
+  });
+
+  if (!currentTarget || !gps.lat) {
+    // No target / GPS — dim state
+    ctx.fillStyle = dark ? '#3a5a3a' : '#c0d4c0';
+    ctx.font = '13px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(gps.lat ? 'Select a target' : 'Start GPS first', cx, cy);
+    return;
+  }
+
+  // Direction arrow pointing to target, adjusted for compass heading
+  const phoneHead = deviceHeading ?? gps.heading ?? 0;
+  const relBear = ((bearToTarget ?? 0) - phoneHead + 360) % 360;
+  const arrAng = (relBear - 90) * Math.PI / 180;
+  const arrLen = R * 0.55;
+
+  // Arrow shaft + head
+  ctx.save(); ctx.translate(cx, cy);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(arrLen * Math.cos(arrAng), arrLen * Math.sin(arrAng));
+  ctx.strokeStyle = acc; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.stroke();
+  // Arrowhead
+  const hx = arrLen * Math.cos(arrAng), hy = arrLen * Math.sin(arrAng);
+  ctx.beginPath();
+  ctx.moveTo(hx, hy);
+  ctx.lineTo(hx - 14*Math.cos(arrAng - 0.42), hy - 14*Math.sin(arrAng - 0.42));
+  ctx.lineTo(hx - 14*Math.cos(arrAng + 0.42), hy - 14*Math.sin(arrAng + 0.42));
+  ctx.closePath(); ctx.fillStyle = acc; ctx.fill();
+  ctx.restore();
+
+  // Centre dot
+  ctx.beginPath(); ctx.arc(cx, cy, 5, 0, 2*Math.PI);
+  ctx.fillStyle = acc; ctx.fill();
+
+  // Distance text in centre
+  if (bearToTarget != null) {
+    const dist = haversine(gps.lat, gps.lon, currentTarget.lat, currentTarget.lon);
+    const dstr = dist < 1000 ? Math.round(dist) + ' m' : (dist/1000).toFixed(2) + ' km';
+    ctx.fillStyle = fg; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(dstr, cx, cy + R * 0.55);
+  }
+}
+
+// Refresh compass & nav stats every second when on nav tab
+setInterval(() => {
+  if (activeTab === 'nav' && currentTarget && gps.lat) updateNavUI();
+  if (activeTab === 'nav') drawCompass(currentTarget && gps.lat ? bearing(gps.lat, gps.lon, currentTarget.lat, currentTarget.lon) : undefined);
+}, 1000);
+
+// ═══════════════════════════════════════════════════
+//  RECORD TAB
+// ═══════════════════════════════════════════════════
+let capturedGPS = null;
+
+function populateRecSelects() {
+  const bs = document.getElementById('rec-block');
+  BLOCKS.forEach(b => {
+    const o = document.createElement('option');
+    o.value = b.id; o.textContent = `${b.id} · ${b.cls} · ${b.band} · ${b.day}`;
+    bs.appendChild(o);
+  });
+  onRecBlockChange();
+}
+
+function onRecBlockChange() {
+  const bid = document.getElementById('rec-block').value;
+  const ps = document.getElementById('rec-plot');
+  ps.innerHTML = '';
+  PLOTS.filter(p => p.block === bid).forEach(p => {
+    const o = document.createElement('option');
+    o.value = p.id; o.textContent = p.id;
+    ps.appendChild(o);
+  });
+}
+
+function captureGPS() {
+  if (!gps.lat) { alert('GPS not active. Tap the GPS indicator in the header to start GPS.'); return; }
+  capturedGPS = { lat: gps.lat, lon: gps.lon, acc: gps.acc, ts: new Date().toISOString() };
+  document.getElementById('rec-gps-val').textContent = `${gps.lat.toFixed(6)}, ${gps.lon.toFixed(6)}`;
+  document.getElementById('rec-gps-acc').textContent = `Captured at ±${Math.round(gps.acc)} m accuracy · ${new Date().toLocaleTimeString()}`;
+}
+
+function saveRecord() {
+  const block  = document.getElementById('rec-block').value;
+  const plot   = document.getElementById('rec-plot').value;
+  const canopy = document.getElementById('f-canopy').value;
+  const stems  = document.getElementById('f-stems').value;
+  const litter = document.getElementById('f-litter').value;
+  const dist   = document.getElementById('f-disturb').value;
+  const obs    = document.getElementById('f-observer').value.trim();
+  const notes  = document.getElementById('f-notes').value.trim();
+  const spNotes= document.getElementById('f-species-notes').value.trim();
+
+  if (!plot) { alert('Please select a plot.'); return; }
+
+  const species = {
+    'Xeroderris stuhlmannii':     document.getElementById('sp1').value,
+    'Brachystegia spiciformis':   document.getElementById('sp2').value,
+    'Julbernardia globiflora':    document.getElementById('sp3').value,
+    'Baikiaea plurijuga':         document.getElementById('sp4').value,
+    'Securidaca longepedunculata':document.getElementById('sp5').value,
+    'Warburgia salutaris':        document.getElementById('sp6').value,
+    'Prunus africana':            document.getElementById('sp7').value,
+    'Other_spp':                  document.getElementById('sp8').value,
+  };
+
+  const rec = {
+    id: Date.now(),
+    ts: new Date().toISOString(),
+    block, plot,
+    gps_lat:    capturedGPS?.lat ?? null,
+    gps_lon:    capturedGPS?.lon ?? null,
+    gps_acc_m:  capturedGPS ? Math.round(capturedGPS.acc) : null,
+    gps_ts:     capturedGPS?.ts ?? null,
+    canopy_pct: canopy || null,
+    stems_count:stems  || null,
+    litter_cm:  litter || null,
+    disturbance:dist,
+    ...Object.fromEntries(Object.entries(species).map(([k,v]) => [k.replace(/ /g,'_').replace(/\./g,''), v||null])),
+    species_notes: spNotes || null,
+    observer:   obs || null,
+    notes:      notes || null,
+  };
+
+  let recs = loadRecs();
+  recs.push(rec);
+  saveRecs(recs);
+
+  document.getElementById('rec-msg').textContent = `✅ Record saved for ${plot} at ${new Date().toLocaleTimeString()}`;
+  setTimeout(() => document.getElementById('rec-msg').textContent = '', 3000);
+}
+
+function clearForm() {
+  ['f-canopy','f-stems','f-litter','f-observer','f-notes','f-species-notes','sp1','sp2','sp3','sp4','sp5','sp6','sp7','sp8']
+    .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  document.getElementById('f-disturb').value = 'none';
+  capturedGPS = null;
+  document.getElementById('rec-gps-val').textContent = 'No GPS fix captured';
+  document.getElementById('rec-gps-acc').textContent = '';
+}
+
+// ═══════════════════════════════════════════════════
+//  DATA TAB
+// ═══════════════════════════════════════════════════
+function loadRecs() { try { return JSON.parse(localStorage.getItem('mfr_recs') || '[]'); } catch { return []; } }
+function saveRecs(r) { try { localStorage.setItem('mfr_recs', JSON.stringify(r)); } catch {} }
+
+function renderRecordList() {
+  const list = document.getElementById('rec-list');
+  const recs = loadRecs();
+  if (!recs.length) { list.innerHTML = '<div id="empty-msg">No records saved yet.<br>Go to Record tab to log plot data.</div>'; return; }
+  list.innerHTML = recs.slice().reverse().map(r => `
+    <div class="rec-item">
+      <div class="rec-item-hdr">
+        <span class="rec-item-id">📋 ${r.plot}</span>
+        <span class="rec-item-ts">${r.ts.replace('T',' ').slice(0,19)}</span>
+      </div>
+      <div class="rec-item-det">
+        Canopy: ${r.canopy_pct ?? '—'}% · Stems: ${r.stems_count ?? '—'} · Disturbance: ${r.disturbance}
+        ${r.gps_lat ? `<br>GPS: ${(+r.gps_lat).toFixed(5)}, ${(+r.gps_lon).toFixed(5)} ±${r.gps_acc_m}m` : ''}
+        ${r.observer ? `<br>Observer: ${r.observer}` : ''}
+        ${r.notes ? `<br>Notes: ${r.notes.slice(0,80)}${r.notes.length > 80 ? '…' : ''}` : ''}
+      </div>
+    </div>
+  `).join('');
+}
+
+function exportCSV() {
+  const recs = loadRecs();
+  if (!recs.length) { alert('No records to export yet.'); return; }
+  const cols = Object.keys(recs[0]);
+  const rows = [cols.join(','), ...recs.map(r => cols.map(c => {
+    const v = r[c] == null ? '' : String(r[c]);
+    return v.includes(',') || v.includes('"') || v.includes('\n') ? `"${v.replace(/"/g,'""')}"` : v;
+  }).join(','))];
+  const csv = rows.join('\r\n');
+  // For artifact environment: show in a textarea for manual copy
+  const ta = document.createElement('textarea');
+  ta.value = csv;
+  ta.style.cssText = 'position:fixed;top:10%;left:5%;width:90%;height:70%;z-index:999;font-family:monospace;font-size:11px;background:#1a2a1a;color:#c8e8c8;border:2px solid #4a8a4a;border-radius:10px;padding:12px;';
+  ta.setAttribute('readonly','');
+  const overlay = document.createElement('div');
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:998;';
+  overlay.onclick = () => { overlay.remove(); ta.remove(); btn.remove(); };
+  const btn = document.createElement('button');
+  btn.textContent = '✕ Close';
+  btn.style.cssText = 'position:fixed;top:calc(10% - 36px);right:5%;z-index:1000;padding:8px 16px;background:#c82020;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;';
+  btn.onclick = () => { overlay.remove(); ta.remove(); btn.remove(); };
+  document.body.append(overlay, ta, btn);
+  ta.select();
+  try { navigator.clipboard.writeText(csv).then(() => alert(`${recs.length} records copied to clipboard!`)).catch(() => {}); } catch {}
+}
+
+function confirmClear() {
+  if (confirm(`Delete all ${loadRecs().length} saved records? This cannot be undone.`)) {
+    saveRecs([]); renderRecordList();
+  }
+}
+
+// ═══════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════
+populateTargetSel();
+populateRecSelects();
+setupOrientation();
+requestGPS();  // auto-start GPS
+
+window.addEventListener('resize', () => { resizeMap(); drawMap(); });
+
+// Initial map draw after layout
+setTimeout(() => { resizeMap(); drawMap(); }, 80);
+</script>
