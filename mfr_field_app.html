@@ -166,6 +166,21 @@ label { font-size: 13px; font-weight: 600; color: var(--fg2); display: block; ma
 /* ── MAP TAB ── */
 #map-wrap { flex: 1; position: relative; overflow: hidden; }
 #leaflet-map { width: 100%; height: 100%; }
+#drop-wp-btn {
+  position: absolute; bottom: 70px; right: 12px;
+  background: #e67e00; color: #fff; border: none; border-radius: 22px;
+  padding: 10px 16px; font-size: 14px; font-weight: 700; cursor: pointer; z-index: 1000;
+  box-shadow: 0 2px 8px rgba(0,0,0,.4); min-height: 44px;
+  -webkit-tap-highlight-color: transparent;
+}
+#wp-label-box {
+  position: absolute; bottom: 125px; right: 12px; left: 12px;
+  background: var(--surface); border: 2px solid #e67e00; border-radius: 12px;
+  padding: 12px; z-index: 1001; display: none; box-shadow: 0 4px 16px rgba(0,0,0,.3);
+}
+#wp-label-box input { margin-top: 4px; }
+#wp-label-box .wp-actions { display: flex; gap: 8px; margin-top: 10px; }
+#wp-label-box .wp-actions button { flex: 1; padding: 10px; border: none; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; }
 /* Override Leaflet attribution to fit mobile */
 .leaflet-control-attribution { font-size: 9px !important; }
 .leaflet-control-zoom { margin-bottom: 60px !important; }
@@ -219,7 +234,25 @@ label { font-size: 13px; font-weight: 600; color: var(--fg2); display: block; ma
 .species-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
 .spc-row { display: flex; flex-direction: column; }
 .spc-row label { margin-top: 0; font-size: 12px; }
-.spc-row input { padding: 8px 10px; font-size: 14px; }
+.spc-row .spc-inputs { display: flex; gap: 6px; align-items: center; }
+.spc-row input[type=number] { flex: 1; padding: 8px 10px; font-size: 14px; }
+.spc-gps-btn {
+  flex-shrink: 0; width: 40px; height: 40px; border: 1.5px solid var(--border);
+  border-radius: 8px; background: var(--surface2); font-size: 16px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  -webkit-tap-highlight-color: transparent; transition: background .15s;
+}
+.spc-gps-btn.captured { background: var(--ok); border-color: var(--ok); }
+.plot-redesign-row {
+  display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap;
+}
+.plot-redesign-row span { font-size: 12px; color: var(--fg2); flex: 1; min-width: 0; }
+.plot-redesign-btn {
+  flex-shrink: 0; padding: 8px 12px; border: 1.5px solid #e67e00; border-radius: 8px;
+  background: transparent; color: #e67e00; font-size: 13px; font-weight: 700;
+  cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent;
+}
+.plot-redesign-btn.set { background: #e67e00; color: #fff; }
 
 /* ── DATA TAB ── */
 #data-panel { padding: 10px 0 24px; }
@@ -277,6 +310,16 @@ label { font-size: 13px; font-weight: 600; color: var(--fg2); display: block; ma
     <div id="map-zoom">
       <div class="zoom-btn" onclick="mapZoom(1.3)">+</div>
       <div class="zoom-btn" onclick="mapZoom(0.77)">−</div>
+    </div>
+    <!-- Drop waypoint -->
+    <button id="drop-wp-btn" onclick="showWpLabelBox()">📍 Drop waypoint</button>
+    <div id="wp-label-box">
+      <label style="font-size:13px;font-weight:700;margin:0">Label this waypoint</label>
+      <input type="text" id="wp-label-input" placeholder="e.g. Baobab, Creek crossing, Camp…">
+      <div class="wp-actions">
+        <button style="background:var(--ok);color:#fff" onclick="confirmDropWaypoint()">✅ Save</button>
+        <button style="background:var(--surface2);color:var(--fg);border:1.5px solid var(--border)" onclick="cancelDropWaypoint()">✕ Cancel</button>
+      </div>
     </div>
   </div>
 </div>
@@ -372,9 +415,14 @@ label { font-size: 13px; font-weight: 600; color: var(--fg2); display: block; ma
     <div class="card" style="padding:12px 14px">
       <div id="rec-gps-row">
         <div id="rec-gps-val">No GPS fix yet</div>
-        <button class="btn btn-sm btn-primary" onclick="captureGPS()" style="width:auto">📍 Capture</button>
+        <button class="btn btn-sm btn-primary" onclick="captureGPS()" style="width:auto">📍 Capture plot GPS</button>
       </div>
       <div id="rec-gps-acc" style="font-size:11px;color:var(--fg3);margin-top:4px"></div>
+      <div class="plot-redesign-row">
+        <span id="plot-design-coords">Design centre: select plot above</span>
+        <button class="plot-redesign-btn" id="redesign-btn" onclick="redesignPlot()">📐 Set actual centre</button>
+      </div>
+      <div id="redesign-msg" style="font-size:11px;color:#e67e00;margin-top:4px;display:none"></div>
     </div>
 
     <p class="section-label" style="margin-top:14px">Structural Measurements</p>
@@ -396,15 +444,16 @@ label { font-size: 13px; font-weight: 600; color: var(--fg2); display: block; ma
 
     <p class="section-label" style="margin-top:14px">Medicinal Species Detected</p>
     <div class="card" style="padding:12px 14px">
+      <div style="font-size:11px;color:var(--fg3);margin-bottom:6px">Tap 📍 to capture GPS location of each detected tree</div>
       <div class="species-grid">
-        <div class="spc-row"><label>Xeroderris stuhlmannii</label><input type="number" id="sp1" min="0" placeholder="count"></div>
-        <div class="spc-row"><label>Brachystegia spiciformis</label><input type="number" id="sp2" min="0" placeholder="count"></div>
-        <div class="spc-row"><label>Julbernardia globiflora</label><input type="number" id="sp3" min="0" placeholder="count"></div>
-        <div class="spc-row"><label>Baikiaea plurijuga</label><input type="number" id="sp4" min="0" placeholder="count"></div>
-        <div class="spc-row"><label>Securidaca longepedunculata</label><input type="number" id="sp5" min="0" placeholder="count"></div>
-        <div class="spc-row"><label>Warburgia salutaris</label><input type="number" id="sp6" min="0" placeholder="count"></div>
-        <div class="spc-row"><label>Prunus africana</label><input type="number" id="sp7" min="0" placeholder="count"></div>
-        <div class="spc-row"><label>Other spp. (count)</label><input type="number" id="sp8" min="0" placeholder="count"></div>
+        <div class="spc-row"><label>Xeroderris stuhlmannii</label><div class="spc-inputs"><input type="number" id="sp1" min="0" placeholder="count"><button class="spc-gps-btn" id="sp1-gps" onclick="captureTreeGPS('sp1','Xeroderris stuhlmannii')" title="Capture GPS for this tree">📍</button></div></div>
+        <div class="spc-row"><label>Brachystegia spiciformis</label><div class="spc-inputs"><input type="number" id="sp2" min="0" placeholder="count"><button class="spc-gps-btn" id="sp2-gps" onclick="captureTreeGPS('sp2','Brachystegia spiciformis')" title="Capture GPS for this tree">📍</button></div></div>
+        <div class="spc-row"><label>Julbernardia globiflora</label><div class="spc-inputs"><input type="number" id="sp3" min="0" placeholder="count"><button class="spc-gps-btn" id="sp3-gps" onclick="captureTreeGPS('sp3','Julbernardia globiflora')" title="Capture GPS for this tree">📍</button></div></div>
+        <div class="spc-row"><label>Baikiaea plurijuga</label><div class="spc-inputs"><input type="number" id="sp4" min="0" placeholder="count"><button class="spc-gps-btn" id="sp4-gps" onclick="captureTreeGPS('sp4','Baikiaea plurijuga')" title="Capture GPS for this tree">📍</button></div></div>
+        <div class="spc-row"><label>Securidaca longepedunculata</label><div class="spc-inputs"><input type="number" id="sp5" min="0" placeholder="count"><button class="spc-gps-btn" id="sp5-gps" onclick="captureTreeGPS('sp5','Securidaca longepedunculata')" title="Capture GPS for this tree">📍</button></div></div>
+        <div class="spc-row"><label>Warburgia salutaris</label><div class="spc-inputs"><input type="number" id="sp6" min="0" placeholder="count"><button class="spc-gps-btn" id="sp6-gps" onclick="captureTreeGPS('sp6','Warburgia salutaris')" title="Capture GPS for this tree">📍</button></div></div>
+        <div class="spc-row"><label>Prunus africana</label><div class="spc-inputs"><input type="number" id="sp7" min="0" placeholder="count"><button class="spc-gps-btn" id="sp7-gps" onclick="captureTreeGPS('sp7','Prunus africana')" title="Capture GPS for this tree">📍</button></div></div>
+        <div class="spc-row"><label>Other spp. (count)</label><div class="spc-inputs"><input type="number" id="sp8" min="0" placeholder="count"><button class="spc-gps-btn" id="sp8-gps" onclick="captureTreeGPS('sp8','Other spp.')" title="Capture GPS for this tree">📍</button></div></div>
       </div>
       <label>Other species notes</label>
       <textarea id="f-species-notes" rows="2" placeholder="Names / observations…" style="margin-top:4px;resize:vertical" autocomplete="off"></textarea>
@@ -642,7 +691,7 @@ function switchTab(name) {
   activeTab = name;
   if (name === 'map') { if (lmap) lmap.invalidateSize(); }
   if (name === 'nav') { drawCompass(); populateWaypointSel(); }
-  if (name === 'rec') updateSpeciesAutocomplete();
+  if (name === 'rec') { updateSpeciesAutocomplete(); updatePlotDesignCoords(); }
   if (name === 'data') renderRecordList();
 }
 
@@ -689,6 +738,7 @@ function initLeafletMap() {
   });
 
   lmap.on('click', () => { mapSelectedId = null; closeMapInfo(); });
+  refreshWaypointMarkers();
 }
 
 function updateLeafletGPS(lat, lon, acc) {
@@ -834,15 +884,40 @@ function updateNavUI() {
 
 function populateWaypointSel() {
   const sel = document.getElementById('wp-sel');
-  const recs = loadRecs().filter(r => r.gps_lat && r.gps_lon);
-  sel.innerHTML = '<option value="">— saved GPS records —</option>';
-  recs.slice().reverse().forEach(r => {
+  sel.innerHTML = '<option value="">— saved GPS records &amp; waypoints —</option>';
+
+  // 1. Dropped waypoints (orange pins)
+  const wps = loadWaypoints();
+  wps.slice().reverse().forEach(wp => {
     const o = document.createElement('option');
-    o.value = JSON.stringify({ lat: +r.gps_lat, lon: +r.gps_lon, id: r.plot });
-    o.textContent = `${r.plot} · ${(+r.gps_lat).toFixed(5)}, ${(+r.gps_lon).toFixed(5)} · ±${r.gps_acc_m}m · ${r.ts.slice(11,16)}`;
+    o.value = JSON.stringify({ lat: wp.lat, lon: wp.lon, id: wp.label });
+    o.textContent = `📍 ${wp.label} · ${wp.lat.toFixed(5)}, ${wp.lon.toFixed(5)} · ±${wp.acc_m}m · ${wp.ts.slice(11,16)}`;
     sel.appendChild(o);
   });
-  if (!recs.length) sel.innerHTML = '<option value="">— no captured waypoints yet —</option>';
+
+  // 2. Per-tree GPS from saved records
+  const recs = loadRecs();
+  recs.slice().reverse().forEach(r => {
+    if (r.tree_gps && r.tree_gps.length) {
+      r.tree_gps.forEach(t => {
+        const o = document.createElement('option');
+        o.value = JSON.stringify({ lat: t.lat, lon: t.lon, id: `${r.plot}·${t.species}` });
+        o.textContent = `🌳 ${t.species.split(' ')[0]} · ${r.plot} · ${(+t.lat).toFixed(5)}, ${(+t.lon).toFixed(5)} · ±${Math.round(t.acc)}m`;
+        sel.appendChild(o);
+      });
+    }
+  });
+
+  // 3. Plot-level GPS records
+  recs.filter(r => r.gps_lat && r.gps_lon).slice().reverse().forEach(r => {
+    const o = document.createElement('option');
+    o.value = JSON.stringify({ lat: +r.gps_lat, lon: +r.gps_lon, id: r.plot });
+    o.textContent = `📋 ${r.plot} · ${(+r.gps_lat).toFixed(5)}, ${(+r.gps_lon).toFixed(5)} · ±${r.gps_acc_m}m · ${r.ts.slice(11,16)}`;
+    sel.appendChild(o);
+  });
+
+  if (!wps.length && !recs.some(r => r.gps_lat || r.tree_gps?.length))
+    sel.innerHTML = '<option value="">— no waypoints captured yet —</option>';
 }
 
 function updateSpeciesAutocomplete() {
@@ -986,9 +1061,68 @@ setInterval(() => {
 }, 1000);
 
 // ═══════════════════════════════════════════════════
+//  DROP WAYPOINT (Map tab)
+// ═══════════════════════════════════════════════════
+function loadWaypoints() { try { return JSON.parse(localStorage.getItem('mfr_waypoints') || '[]'); } catch { return []; } }
+function saveWaypoints(w) { try { localStorage.setItem('mfr_waypoints', JSON.stringify(w)); } catch {} }
+
+let wpMarkers = [];  // Leaflet markers for dropped waypoints
+
+function refreshWaypointMarkers() {
+  if (!lmap) return;
+  wpMarkers.forEach(m => m.remove());
+  wpMarkers = [];
+  loadWaypoints().forEach(wp => {
+    const icon = L.divIcon({
+      html: `<div style="background:#e67e00;border:2px solid #fff;border-radius:50% 50% 50% 0;width:28px;height:28px;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.4)"><span style="transform:rotate(45deg);font-size:14px">📍</span></div>`,
+      iconSize: [28, 28], iconAnchor: [14, 28], className: ''
+    });
+    const m = L.marker([wp.lat, wp.lon], { icon })
+      .addTo(lmap)
+      .bindPopup(`<strong>${wp.label}</strong><br>±${wp.acc_m}m · ${wp.ts.slice(11,16)}`);
+    wpMarkers.push(m);
+  });
+}
+
+function showWpLabelBox() {
+  if (!gps.lat) { alert('GPS not active yet. Wait for a fix first.'); return; }
+  document.getElementById('wp-label-input').value = '';
+  document.getElementById('wp-label-box').style.display = 'block';
+  setTimeout(() => document.getElementById('wp-label-input').focus(), 100);
+}
+
+function cancelDropWaypoint() {
+  document.getElementById('wp-label-box').style.display = 'none';
+}
+
+function confirmDropWaypoint() {
+  if (!gps.lat) { alert('No GPS fix.'); return; }
+  const label = document.getElementById('wp-label-input').value.trim() || `WP ${new Date().toLocaleTimeString()}`;
+  const wp = {
+    id: Date.now(),
+    ts: new Date().toISOString(),
+    label,
+    lat: gps.lat, lon: gps.lon,
+    acc_m: Math.round(gps.acc)
+  };
+  const wps = loadWaypoints();
+  wps.push(wp);
+  saveWaypoints(wps);
+  document.getElementById('wp-label-box').style.display = 'none';
+  refreshWaypointMarkers();
+  populateWaypointSel();
+  // Brief toast
+  const btn = document.getElementById('drop-wp-btn');
+  btn.textContent = `✅ "${label}" saved`;
+  setTimeout(() => { btn.textContent = '📍 Drop waypoint'; }, 2500);
+}
+
+// ═══════════════════════════════════════════════════
 //  RECORD TAB
 // ═══════════════════════════════════════════════════
 let capturedGPS = null;
+let treeGPS = {};        // { sp1: {lat,lon,acc,ts}, sp2: … }
+let redesignedPlotGPS = null;  // override for design plot centre
 
 function populateRecSelects() {
   const bs = document.getElementById('rec-block');
@@ -1009,6 +1143,13 @@ function onRecBlockChange() {
     o.value = p.id; o.textContent = p.id;
     ps.appendChild(o);
   });
+  updatePlotDesignCoords();
+  // Reset redesign state when block changes
+  redesignedPlotGPS = null;
+  const btn = document.getElementById('redesign-btn');
+  btn.textContent = '📐 Set actual centre';
+  btn.classList.remove('set');
+  document.getElementById('redesign-msg').style.display = 'none';
 }
 
 function captureGPS() {
@@ -1016,6 +1157,34 @@ function captureGPS() {
   capturedGPS = { lat: gps.lat, lon: gps.lon, acc: gps.acc, ts: new Date().toISOString() };
   document.getElementById('rec-gps-val').textContent = `${gps.lat.toFixed(6)}, ${gps.lon.toFixed(6)}`;
   document.getElementById('rec-gps-acc').textContent = `Captured at ±${Math.round(gps.acc)} m accuracy · ${new Date().toLocaleTimeString()}`;
+}
+
+function captureTreeGPS(spId, spName) {
+  if (!gps.lat) { alert('No GPS fix yet.'); return; }
+  treeGPS[spId] = { species: spName, lat: gps.lat, lon: gps.lon, acc: gps.acc, ts: new Date().toISOString() };
+  const btn = document.getElementById(spId + '-gps');
+  btn.textContent = '✅';
+  btn.classList.add('captured');
+  btn.title = `${gps.lat.toFixed(5)}, ${gps.lon.toFixed(5)} ±${Math.round(gps.acc)}m`;
+}
+
+function redesignPlot() {
+  if (!gps.lat) { alert('No GPS fix yet.'); return; }
+  redesignedPlotGPS = { lat: gps.lat, lon: gps.lon, acc: gps.acc, ts: new Date().toISOString() };
+  const btn = document.getElementById('redesign-btn');
+  btn.textContent = '✅ Actual centre set';
+  btn.classList.add('set');
+  document.getElementById('redesign-msg').style.display = 'block';
+  document.getElementById('redesign-msg').textContent =
+    `⚠️ Plot relocated to: ${gps.lat.toFixed(6)}, ${gps.lon.toFixed(6)} ±${Math.round(gps.acc)}m`;
+}
+
+function updatePlotDesignCoords() {
+  const pid = document.getElementById('rec-plot').value;
+  const p = PLOTS.find(pp => pp.id === pid);
+  const el = document.getElementById('plot-design-coords');
+  if (p) el.textContent = `Design centre: ${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`;
+  else el.textContent = 'Design centre: select plot above';
 }
 
 function saveRecord() {
@@ -1042,19 +1211,32 @@ function saveRecord() {
     'Other_spp':                  document.getElementById('sp8').value,
   };
 
+  // Collect per-tree GPS entries that actually have a count
+  const treeGPSEntries = Object.entries(treeGPS)
+    .filter(([k]) => document.getElementById(k)?.value)
+    .map(([, v]) => v);
+
   const rec = {
     id: Date.now(),
     ts: new Date().toISOString(),
     block, plot,
+    // Plot-level GPS (where observer stood)
     gps_lat:    capturedGPS?.lat ?? null,
     gps_lon:    capturedGPS?.lon ?? null,
     gps_acc_m:  capturedGPS ? Math.round(capturedGPS.acc) : null,
     gps_ts:     capturedGPS?.ts ?? null,
+    // Field-redesigned plot centre (overrides design coordinates)
+    plot_redesigned: !!redesignedPlotGPS,
+    plot_actual_lat: redesignedPlotGPS?.lat ?? null,
+    plot_actual_lon: redesignedPlotGPS?.lon ?? null,
+    plot_actual_acc_m: redesignedPlotGPS ? Math.round(redesignedPlotGPS.acc) : null,
     canopy_pct: canopy || null,
     stems_count:stems  || null,
     litter_cm:  litter || null,
     disturbance:dist,
     ...Object.fromEntries(Object.entries(species).map(([k,v]) => [k.replace(/ /g,'_').replace(/\./g,''), v||null])),
+    // Per-tree GPS array
+    tree_gps: treeGPSEntries.length ? treeGPSEntries : null,
     species_notes: spNotes || null,
     observer:   obs || null,
     notes:      notes || null,
@@ -1077,6 +1259,17 @@ function clearForm() {
   capturedGPS = null;
   document.getElementById('rec-gps-val').textContent = 'No GPS fix captured';
   document.getElementById('rec-gps-acc').textContent = '';
+  // Reset per-tree GPS buttons
+  treeGPS = {};
+  ['sp1','sp2','sp3','sp4','sp5','sp6','sp7','sp8'].forEach(id => {
+    const btn = document.getElementById(id + '-gps');
+    if (btn) { btn.textContent = '📍'; btn.classList.remove('captured'); btn.title = 'Capture GPS for this tree'; }
+  });
+  // Reset plot redesign
+  redesignedPlotGPS = null;
+  const rdBtn = document.getElementById('redesign-btn');
+  if (rdBtn) { rdBtn.textContent = '📐 Set actual centre'; rdBtn.classList.remove('set'); }
+  document.getElementById('redesign-msg').style.display = 'none';
 }
 
 // ═══════════════════════════════════════════════════
