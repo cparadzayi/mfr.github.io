@@ -480,8 +480,12 @@ label { font-size: 13px; font-weight: 600; color: var(--fg2); display: block; ma
   <div class="panel-inner" id="data-panel">
     <p class="section-label" style="margin-top:14px">Saved Records</p>
     <div id="rec-list"><div id="empty-msg">No records saved yet.<br>Go to Record tab to log plot data.</div></div>
-    <button class="btn btn-accent" onclick="exportCSV()" style="margin-top:16px">⬇ Export CSV</button>
-    <button class="btn btn-outline" onclick="confirmClear()" style="margin-top:4px">🗑 Clear all records</button>
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button class="btn btn-accent" onclick="exportCSV()" style="margin-top:0;flex:1">⬇ CSV</button>
+      <button class="btn btn-accent" onclick="exportGeoJSON()" style="margin-top:0;flex:1;background:var(--mixed)">🌍 GeoJSON</button>
+      <button class="btn btn-accent" onclick="exportWaypointsGeoJSON()" style="margin-top:0;flex:1;background:#e67e00">📍 Waypoints</button>
+    </div>
+    <button class="btn btn-outline" onclick="confirmClear()" style="margin-top:8px">🗑 Clear all records</button>
     <div style="height:16px"></div>
   </div>
 </div>
@@ -1298,30 +1302,120 @@ function renderRecordList() {
   `).join('');
 }
 
+function triggerDownload(content, filename, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 2000);
+}
+
+function csvEscape(v) {
+  if (v == null) return '';
+  const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  return (s.includes(',') || s.includes('"') || s.includes('\n')) ? `"${s.replace(/"/g,'""')}"` : s;
+}
+
 function exportCSV() {
   const recs = loadRecs();
   if (!recs.length) { alert('No records to export yet.'); return; }
-  const cols = Object.keys(recs[0]);
-  const rows = [cols.join(','), ...recs.map(r => cols.map(c => {
-    const v = r[c] == null ? '' : String(r[c]);
-    return v.includes(',') || v.includes('"') || v.includes('\n') ? `"${v.replace(/"/g,'""')}"` : v;
-  }).join(','))];
-  const csv = rows.join('\r\n');
-  // For artifact environment: show in a textarea for manual copy
-  const ta = document.createElement('textarea');
-  ta.value = csv;
-  ta.style.cssText = 'position:fixed;top:10%;left:5%;width:90%;height:70%;z-index:999;font-family:monospace;font-size:11px;background:#1a2a1a;color:#c8e8c8;border:2px solid #4a8a4a;border-radius:10px;padding:12px;';
-  ta.setAttribute('readonly','');
-  const overlay = document.createElement('div');
-  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:998;';
-  overlay.onclick = () => { overlay.remove(); ta.remove(); btn.remove(); };
-  const btn = document.createElement('button');
-  btn.textContent = '✕ Close';
-  btn.style.cssText = 'position:fixed;top:calc(10% - 36px);right:5%;z-index:1000;padding:8px 16px;background:#c82020;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;';
-  btn.onclick = () => { overlay.remove(); ta.remove(); btn.remove(); };
-  document.body.append(overlay, ta, btn);
-  ta.select();
-  try { navigator.clipboard.writeText(csv).then(() => alert(`${recs.length} records copied to clipboard!`)).catch(() => {}); } catch {}
+
+  // Flatten tree_gps array into readable columns
+  const flatRecs = recs.map(r => {
+    const flat = { ...r };
+    if (Array.isArray(flat.tree_gps)) {
+      flat.tree_gps.forEach(t => {
+        const key = t.species.replace(/ /g,'_').replace(/\./g,'') + '_lat';
+        flat[key] = t.lat;
+        flat[t.species.replace(/ /g,'_').replace(/\./g,'') + '_lon'] = t.lon;
+        flat[t.species.replace(/ /g,'_').replace(/\./g,'') + '_acc_m'] = Math.round(t.acc);
+      });
+      delete flat.tree_gps;
+    }
+    return flat;
+  });
+
+  const cols = [...new Set(flatRecs.flatMap(r => Object.keys(r)))];
+  const rows = [cols.join(','), ...flatRecs.map(r => cols.map(c => csvEscape(r[c])).join(','))];
+  const date = new Date().toISOString().slice(0,10);
+  triggerDownload(rows.join('\r\n'), `mfr_records_${date}.csv`, 'text/csv');
+}
+
+function exportGeoJSON() {
+  const recs = loadRecs();
+  if (!recs.length) { alert('No records to export yet.'); return; }
+
+  const features = [];
+
+  recs.forEach(r => {
+    // Plot-level point (actual or design)
+    const lat = r.plot_actual_lat ?? r.gps_lat;
+    const lon = r.plot_actual_lon ?? r.gps_lon;
+    if (lat && lon) {
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [+lon, +lat] },
+        properties: {
+          type: 'plot_record',
+          plot: r.plot, block: r.block,
+          timestamp: r.ts,
+          gps_accuracy_m: r.gps_acc_m,
+          plot_redesigned: r.plot_redesigned ?? false,
+          canopy_pct: r.canopy_pct,
+          stems_count: r.stems_count,
+          litter_cm: r.litter_cm,
+          disturbance: r.disturbance,
+          Xeroderris_stuhlmannii: r['Xeroderris_stuhlmannii'],
+          Brachystegia_spiciformis: r['Brachystegia_spiciformis'],
+          Julbernardia_globiflora: r['Julbernardia_globiflora'],
+          Baikiaea_plurijuga: r['Baikiaea_plurijuga'],
+          Securidaca_longepedunculata: r['Securidaca_longepedunculata'],
+          Warburgia_salutaris: r['Warburgia_salutaris'],
+          Prunus_africana: r['Prunus_africana'],
+          Other_spp: r['Other_spp'],
+          species_notes: r.species_notes,
+          observer: r.observer, notes: r.notes,
+        }
+      });
+    }
+
+    // Per-tree GPS points
+    if (Array.isArray(r.tree_gps)) {
+      r.tree_gps.forEach(t => {
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [+t.lon, +t.lat] },
+          properties: {
+            type: 'tree_observation',
+            plot: r.plot, block: r.block,
+            species: t.species,
+            count: r[t.species.replace(/ /g,'_').replace(/\./g,'')] || null,
+            gps_accuracy_m: Math.round(t.acc),
+            timestamp: t.ts,
+            observer: r.observer,
+          }
+        });
+      });
+    }
+  });
+
+  const geojson = { type: 'FeatureCollection', features };
+  const date = new Date().toISOString().slice(0,10);
+  triggerDownload(JSON.stringify(geojson, null, 2), `mfr_records_${date}.geojson`, 'application/geo+json');
+}
+
+function exportWaypointsGeoJSON() {
+  const wps = loadWaypoints();
+  if (!wps.length) { alert('No dropped waypoints yet.'); return; }
+  const features = wps.map(wp => ({
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [+wp.lon, +wp.lat] },
+    properties: { type: 'waypoint', label: wp.label, gps_accuracy_m: wp.acc_m, timestamp: wp.ts }
+  }));
+  const geojson = { type: 'FeatureCollection', features };
+  const date = new Date().toISOString().slice(0,10);
+  triggerDownload(JSON.stringify(geojson, null, 2), `mfr_waypoints_${date}.geojson`, 'application/geo+json');
 }
 
 function confirmClear() {
